@@ -28,6 +28,10 @@ class TTLCache:
             self._store[key] = (time.time(), value)
             return value
 
+    def delete(self, key: Hashable) -> None:
+        with self._lock:
+            self._store.pop(key, None)
+
     def stats(self) -> dict[str, Any]:
         with self._lock:
             now = time.time()

@@ -6,6 +6,21 @@ const REGIME_LABEL = { trend_up: '上升趋势', trend_down: '下降趋势', ran
 const PHASE_LABEL = { base: '箱体整理', breakout: '突破初期', trend: '趋势中段', extended: '趋势末段', none: '—' };
 const DIR_COLOR = { long: '#26a69a', short: '#ef5350', none: '#7c8798' };
 const CHART_TYPES = ['candle', 'ohlc', 'line'];
+// 账本里存的是资产类别，界面市场分组的 key 与之不同，单独映射
+const ASSET_LABEL = { equity: '美股', futures: '期货', forex: '外汇', crypto: '加密' };
+const TF_LABEL = { '1d': '日线', '4h': '4 小时', '1h': '1 小时', '30m': '30 分钟', '15m': '15 分钟', '1wk': '周线', '1mo': '月线', '1y': '年线' };
+// T+N 跟踪的单条结果状态
+const TRACK_STATUS = {
+  tp: { label: '止盈', cls: 'pct-up' },
+  sl: { label: '止损', cls: 'pct-down' },
+  timeout: { label: '未触发', cls: 'pct-flat' },
+  open: { label: '进行中', cls: 'pct-flat' },
+  pending: { label: '待跟踪', cls: 'pct-flat' },
+  no_data: { label: '无行情', cls: 'pct-flat' },
+  skip: { label: '跳过', cls: 'pct-flat' },
+};
+const TRACK_GROUP_LABEL = { phase_label: '阶段', direction: '方向', asset_class: '市场', timeframe: '周期' };
+const TRACK_GROUP_VALUES = { direction: DIR_LABEL, asset_class: ASSET_LABEL, timeframe: TF_LABEL };
 
 const state = {
   meta: null,
@@ -26,6 +41,8 @@ const state = {
   jobCache: new Map(),
   // 条件筛选：expression 为空表示未筛选
   screen: { expression: '', symbols: null },
+  // T+N 表现跟踪：data 为 /api/tracking 结果，horizon 为当前持有期
+  track: { data: null, horizon: 5, group: 'phase_label', scope: 'all' },
 };
 
 const el = (id) => document.getElementById(id);
@@ -828,6 +845,7 @@ async function openJournal() {
     const { dates } = await api('/api/journal/dates');
     const select = el('journalDate');
     select.innerHTML = dates.map((d) => `<option value="${d}">${d}</option>`).join('');
+    fillTrackScope(dates);
     if (!dates.length) {
       renderJournal([]);
       el('journalMeta').textContent = '还没有账本记录';
@@ -837,6 +855,15 @@ async function openJournal() {
   } catch (err) {
     toast(`账本读取失败：${err.message}`);
   }
+}
+
+function fillTrackScope(dates) {
+  const select = el('trackScope');
+  const current = select.value || state.track.scope;
+  select.innerHTML = '<option value="all">全部账本</option>'
+    + dates.map((d) => `<option value="${d}">${d}</option>`).join('');
+  select.value = dates.includes(current) || current === 'all' ? current : 'all';
+  state.track.scope = select.value;
 }
 
 async function loadJournal(date) {
@@ -866,6 +893,131 @@ function renderJournal(records) {
     tbody.appendChild(tr);
   });
   el('journalEmpty').classList.toggle('hidden', records.length > 0);
+}
+
+/* --------------------------- T+N 表现跟踪 --------------------------- */
+
+function switchDrawerTab(pane) {
+  document.querySelectorAll('.drawer-tabs .tab').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.pane === pane);
+  });
+  el('journalPane').classList.toggle('hidden', pane !== 'journal');
+  el('trackPane').classList.toggle('hidden', pane !== 'track');
+  if (pane === 'track' && !state.track.data) loadTracking(false);
+}
+
+async function loadTracking(refresh) {
+  el('trackMeta').textContent = '核算中…';
+  el('trackMeta').title = '';
+  try {
+    const data = await api(
+      `/api/tracking?date=${encodeURIComponent(state.track.scope)}&refresh=${refresh ? 'true' : 'false'}`,
+    );
+    state.track.data = data;
+    renderTracking();
+  } catch (err) {
+    el('trackMeta').textContent = '';
+    toast(`跟踪核算失败：${err.message}`);
+  }
+}
+
+function fmtPct(v) {
+  if (v === null || v === undefined) return '—';
+  const cls = v > 0 ? 'pct-up' : v < 0 ? 'pct-down' : 'pct-flat';
+  return `<span class="${cls}">${v > 0 ? '+' : ''}${Number(v).toFixed(2)}%</span>`;
+}
+
+function renderTracking() {
+  const data = state.track.data;
+  const horizons = (data && data.horizons) || [5, 10, 20];
+  const keep = horizons.includes(state.track.horizon) ? state.track.horizon : horizons[0];
+  const select = el('trackHorizon');
+  select.innerHTML = horizons.map((h) => `<option value="${h}">${h} 根</option>`).join('');
+  select.value = String(keep);
+  state.track.horizon = keep;
+
+  if (data.message) {
+    el('trackMeta').textContent = data.message;
+  } else {
+    const s = data.summary || {};
+    const parts = [`共 ${s.records || 0} 条`];
+    if (s.done) parts.push(`走完 ${s.done}`);
+    if (s.running) parts.push(`进行中 ${s.running}`);
+    if (s.pending) parts.push(`待跟踪 ${s.pending}`);
+    if (s.no_data) parts.push(`无行情 ${s.no_data}`);
+    el('trackMeta').textContent = parts.join(' · ');
+    if (data.errors && data.errors.length) {
+      el('trackMeta').title = data.errors.map((e) => `${e.symbol} ${e.timeframe}: ${e.error}`).join('\n');
+    }
+  }
+  renderTrackDetail(data, keep);
+  renderTrackStats(data, keep, state.track.group);
+}
+
+function renderTrackDetail(data, horizon) {
+  const tbody = el('trackTable').querySelector('tbody');
+  tbody.innerHTML = '';
+  const rows = (data.records || []).slice().sort((a, b) => (b.score || 0) - (a.score || 0));
+  rows.forEach((rec) => {
+    const result = (rec.results || []).find((r) => r.horizon === horizon)
+      || { status: 'pending', bars: 0 };
+    const meta = TRACK_STATUS[result.status] || TRACK_STATUS.pending;
+    const progress = ['open', 'pending'].includes(result.status)
+      ? ` <span class="muted">${result.bars || 0}/${horizon}</span>`
+      : '';
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><strong>${rec.symbol}</strong> <span class="muted">${rec.name || ''}</span></td>
+      <td>${directionTag(rec.direction)}</td>
+      <td><span class="tag phase-${rec.phase || 'none'}">${rec.phase_label || PHASE_LABEL[rec.phase] || '—'}</span></td>
+      <td class="muted">${TF_LABEL[rec.timeframe] || rec.timeframe}</td>
+      <td class="muted">${(rec.entry_time || rec.created_at || '').replace('T', ' ').slice(0, 16)}</td>
+      <td class="num">${fmtNum(rec.entry_price)}</td>
+      <td class="${meta.cls}">${meta.label}${progress}</td>
+      <td class="num">${fmtPct(result.return_pct)}</td>
+      <td class="num">${fmtPct(result.mfe_pct)}</td>
+      <td class="num">${fmtPct(result.mae_pct)}</td>
+    `;
+    if (result.same_bar) tr.title = '同根 K 线同时触及止盈与止损，按先止损计';
+    tbody.appendChild(tr);
+  });
+  const empty = el('trackEmpty');
+  empty.textContent = rows.length
+    ? ''
+    : '暂无跟踪数据：先扫描并「写入账本」，等行情走出后续 K 线后再看。';
+  empty.classList.toggle('hidden', rows.length > 0);
+}
+
+function renderTrackStats(data, horizon, group) {
+  el('trackGroupLabel').textContent = TRACK_GROUP_LABEL[group] || group;
+  const table = (data.stats || []).find((t) => t.horizon === horizon);
+  const tbody = el('trackStatsTable').querySelector('tbody');
+  tbody.innerHTML = '';
+  const labels = TRACK_GROUP_VALUES[group] || {};
+  const groups = (table && table.groups && table.groups[group]) || [];
+  const rows = table ? [{ key: '整体', ...table.overall }] : [];
+  groups.forEach((g) => rows.push({ ...g, key: labels[g.key] || g.key }));
+
+  rows.forEach((row) => {
+    const tpRate = row.tp_rate;
+    const tpCls = tpRate === null || tpRate === undefined
+      ? 'pct-flat'
+      : tpRate >= 50 ? 'pct-up' : 'pct-down';
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${row.key}</td>
+      <td class="num">${row.evaluated || 0}</td>
+      <td class="num">${row.tp || 0}</td>
+      <td class="num">${row.sl || 0}</td>
+      <td class="num"><span class="${tpCls}">${tpRate === null || tpRate === undefined ? '—' : `${Number(tpRate).toFixed(1)}%`}</span></td>
+      <td class="num">${fmtPct(row.avg_return)}</td>
+      <td class="num">${fmtPct(row.avg_mfe)}</td>
+      <td class="num">${fmtPct(row.avg_mae)}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+  const evaluated = table && table.overall ? table.overall.evaluated : 0;
+  el('trackStatsEmpty').classList.toggle('hidden', evaluated > 0);
 }
 
 /* ------------------------------ 初始化 ------------------------------ */
@@ -970,6 +1122,7 @@ async function init() {
   el('btnSave').addEventListener('click', async () => {
     try {
       const result = await api('/api/journal/save', { method: 'POST' });
+      state.track.data = null; // 账本变了，跟踪结果需要重算
       toast(result.message);
     } catch (err) {
       toast(`写入失败：${err.message}`);
@@ -978,6 +1131,25 @@ async function init() {
   el('btnJournal').addEventListener('click', openJournal);
   el('btnCloseDrawer').addEventListener('click', () => el('drawer').classList.add('hidden'));
   el('journalDate').addEventListener('change', (e) => loadJournal(e.target.value));
+
+  // 账本抽屉：信号列表 / T+N 表现跟踪
+  document.querySelectorAll('.drawer-tabs .tab').forEach((btn) => {
+    btn.addEventListener('click', () => switchDrawerTab(btn.dataset.pane));
+  });
+  el('trackHorizon').addEventListener('change', (e) => {
+    state.track.horizon = Number(e.target.value);
+    renderTracking();
+  });
+  el('trackGroup').addEventListener('change', (e) => {
+    state.track.group = e.target.value;
+    renderTracking();
+  });
+  el('trackScope').addEventListener('change', (e) => {
+    state.track.scope = e.target.value;
+    state.track.data = null;
+    loadTracking(false);
+  });
+  el('btnTrackRefresh').addEventListener('click', () => loadTracking(true));
 
   startScan(false);
 }

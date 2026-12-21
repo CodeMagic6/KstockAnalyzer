@@ -20,10 +20,11 @@ from ..adapters import get_adapter
 from ..config import load_config, scan_params, score_weights, timeframe_params
 from ..core.catalog import available_markets, load_instruments
 from ..core.models import DataUnavailable, Instrument, Signal
-from ..journal import append_signals, read_signals
+from ..journal import append_signals, read_all_signals, read_signals
 from ..scan import build_signal, classify, classify_phase, compute_features
 from ..scan.factors import donchian, ema
 from ..scan.screener import FIELDS, ScreenerError, evaluate_expression
+from ..tracking import HORIZONS, track_records
 from .cache import TTLCache
 from .jobs import ScanJobManager
 
@@ -71,11 +72,21 @@ def _series(values: pd.Series) -> list[float | None]:
     return [_clean(v) for v in values.tolist()]
 
 
+def _parse_horizons(raw: str | None) -> tuple[int, ...]:
+    """解析持有期参数，如 "5,10,20"；非法或为空时回落到默认值。"""
+    if not raw:
+        return HORIZONS
+    values = [int(part) for part in raw.split(",") if part.strip().isdigit()]
+    return tuple(sorted({v for v in values if v > 0})) or HORIZONS
+
+
 def create_app(config_path: str | None = None) -> FastAPI:
     config = load_config(config_path)
     params = scan_params(config)
     weights = score_weights(config)
     candles = TTLCache(ttl_seconds=90.0)
+    # T+N 跟踪要拉整段历史，命中一次用久一点，避免每开一次抽屉就重扫全市场
+    tracking_candles = TTLCache(ttl_seconds=600.0)
     jobs = ScanJobManager(ttl_seconds=300.0)
 
     index: dict[str, Instrument] = {}
@@ -271,6 +282,52 @@ def create_app(config_path: str | None = None) -> FastAPI:
         if not path.exists():
             raise HTTPException(status_code=404, detail=f"账本文件不存在: {path.name}")
         return {"records": read_signals(path), "date": path.stem.replace("signals-", "")}
+
+    @app.get("/api/tracking")
+    def tracking(
+        date: str | None = None,
+        refresh: bool = False,
+        horizons: str | None = None,
+    ) -> dict[str, Any]:
+        """账本信号的 T+N 纸面跟踪：入场后 N 根 K 线的结果与分组胜率。"""
+        wanted = _parse_horizons(horizons)
+        if date and date != "all":
+            path = JOURNAL_DIR / f"signals-{date}.jsonl"
+            if not path.exists():
+                raise HTTPException(status_code=404, detail=f"账本文件不存在: {path.name}")
+            records = read_signals(path)
+        else:
+            records = read_all_signals(JOURNAL_DIR)
+        records = [r for r in records if r.get("direction") in ("long", "short")]
+        if not records:
+            return {
+                "horizons": list(wanted),
+                "records": [],
+                "stats": [],
+                "summary": {"records": 0},
+                "errors": [],
+                "message": "账本里还没有可跟踪的信号：先扫描，再点「写入账本」",
+            }
+
+        def fetch(symbol: str, timeframe: str) -> pd.DataFrame:
+            instrument = index.get(symbol)
+            if instrument is None:
+                raise DataUnavailable(f"标的未在标的池中: {symbol}")
+            tf = timeframe if timeframe in TIMEFRAMES else "1d"
+            tf_params = timeframe_params(config, tf)
+            key = ("track", symbol, tf)
+            if refresh:
+                tracking_candles.delete(key)
+            return tracking_candles.get_or_set(
+                key,
+                lambda: get_adapter(instrument).fetch_ohlcv(
+                    instrument, tf, int(tf_params["lookback"])
+                ),
+            )
+
+        result = track_records(records, fetch, wanted)
+        result["date"] = date or "all"
+        return result
 
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 

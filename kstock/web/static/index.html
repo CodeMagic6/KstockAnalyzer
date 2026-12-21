@@ -122,19 +122,70 @@
       <h2>信号账本</h2>
       <button id="btnCloseDrawer" class="ghost">关闭</button>
     </div>
-    <div class="drawer-tools">
-      <label>日期 <select id="journalDate"></select></label>
-      <span id="journalMeta" class="muted"></span>
+    <div class="drawer-tabs">
+      <button id="tabJournal" class="tab active" data-pane="journal">信号列表</button>
+      <button id="tabTrack" class="tab" data-pane="track">T+N 表现跟踪</button>
     </div>
-    <div class="table-wrap">
-      <table id="journalTable">
-        <thead>
-          <tr><th>标的</th><th>方向</th><th class="num">分数</th><th class="num">价格</th><th class="num">止损</th><th class="num">止盈</th><th>时间</th></tr>
-        </thead>
-        <tbody></tbody>
-      </table>
-      <p id="journalEmpty" class="empty">账本为空。</p>
-    </div>
+
+    <section id="journalPane" class="drawer-pane">
+      <div class="drawer-tools">
+        <label>日期 <select id="journalDate"></select></label>
+        <span id="journalMeta" class="muted"></span>
+      </div>
+      <div class="table-wrap">
+        <table id="journalTable">
+          <thead>
+            <tr><th>标的</th><th>方向</th><th class="num">分数</th><th class="num">价格</th><th class="num">止损</th><th class="num">止盈</th><th>时间</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+        <p id="journalEmpty" class="empty">账本为空。</p>
+      </div>
+    </section>
+
+    <section id="trackPane" class="drawer-pane hidden">
+      <div class="drawer-tools">
+        <label>范围 <select id="trackScope"><option value="all">全部账本</option></select></label>
+        <label>持有 <select id="trackHorizon"></select></label>
+        <label>分组 <select id="trackGroup">
+          <option value="phase_label">阶段</option>
+          <option value="direction">方向</option>
+          <option value="asset_class">市场</option>
+          <option value="timeframe">周期</option>
+        </select></label>
+        <button id="btnTrackRefresh" class="ghost" title="重新拉取行情再核算一遍">重新核算</button>
+        <span id="trackMeta" class="muted"></span>
+      </div>
+      <div class="table-wrap track-detail">
+        <table id="trackTable">
+          <thead>
+            <tr>
+              <th>标的</th><th>方向</th><th>阶段</th><th>周期</th><th>入场时间</th>
+              <th class="num">入场价</th><th>结果</th><th class="num">收益</th>
+              <th class="num">最大有利</th><th class="num">最大不利</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+        <p id="trackEmpty" class="empty">暂无跟踪数据。</p>
+      </div>
+      <div class="track-stats">
+        <h3>分组胜率 · <span id="trackGroupLabel">阶段</span></h3>
+        <div class="table-wrap">
+          <table id="trackStatsTable">
+            <thead>
+              <tr>
+                <th>分组</th><th class="num">样本</th><th class="num">止盈</th><th class="num">止损</th>
+                <th class="num">止盈率</th><th class="num">平均收益</th>
+                <th class="num">平均有利</th><th class="num">平均不利</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+          <p id="trackStatsEmpty" class="empty">还没有走完持有期的样本。</p>
+        </div>
+      </div>
+    </section>
   </aside>
 
   <div id="toast" class="toast hidden"></div>
