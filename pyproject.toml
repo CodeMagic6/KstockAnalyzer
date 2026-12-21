@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kstock-analyzer"
+version = "0.1.0"
+description = "跨资产（美股/加密/商品期货/外汇）规则化行情扫描与波段信号引擎"
+requires-python = ">=3.10"
+dependencies = [
+    "pandas>=2.0",
+    "numpy>=1.24",
+    "yfinance>=0.2.40",
+    "ccxt>=4.2",
+    "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+mt5 = ["MetaTrader5>=5.0.45"]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+kstock = "kstock.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["kstock*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

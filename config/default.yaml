@@ -1,0 +1,59 @@
+# KStock Analyzer 默认配置
+# 扫描参数：所有阈值都可按资产类别在此调整
+scan:
+  timeframe: 1d
+  lookback: 320          # 单标的拉取的 K 线数量
+  ema_fast: 20
+  ema_slow: 50
+  ema_trend: 200
+  rsi_window: 14
+  atr_window: 14
+  adx_window: 14
+  donchian_window: 20
+  volume_window: 20
+  high_vol_percentile: 0.85   # ATR 分位高于该值判定为高波动
+  adx_trend_threshold: 25     # ADX 高于该值才认为有趋势
+  sl_atr: 1.5                 # 止损 = 入场价 ± 1.5 * ATR
+  tp_atr: 2.5                 # 止盈 = 入场价 ± 2.5 * ATR
+  min_score: 60               # 低于该分数不给出交易方向
+  request_interval: 0.8       # 相邻标的请求间隔（秒），避免被行情源限流
+
+# 打分权重（自动归一化到 100）
+weights:
+  trend: 25
+  momentum: 15
+  breakout: 20
+  volume: 10
+  macd: 10
+  regime: 20
+
+# 标的池：source 决定使用哪个适配器（yfinance / ccxt / mt5）
+universe:
+  us:
+    - {symbol: AAPL,  name: Apple,        source: yfinance}
+    - {symbol: NVDA,  name: NVIDIA,       source: yfinance}
+    - {symbol: MSFT,  name: Microsoft,    source: yfinance}
+    - {symbol: AMZN,  name: Amazon,       source: yfinance}
+    - {symbol: META,  name: Meta,         source: yfinance}
+    - {symbol: GOOGL, name: Alphabet,     source: yfinance}
+    - {symbol: TSLA,  name: Tesla,        source: yfinance}
+    - {symbol: AMD,   name: AMD,          source: yfinance}
+  futures:
+    - {symbol: "GC=F", name: COMEX 黄金,  source: yfinance}
+    - {symbol: "SI=F", name: COMEX 白银,  source: yfinance}
+    - {symbol: "CL=F", name: WTI 原油,     source: yfinance}
+    - {symbol: "BZ=F", name: 布伦特原油,   source: yfinance}
+    - {symbol: "HG=F", name: COMEX 铜,    source: yfinance}
+    - {symbol: "NG=F", name: 天然气,       source: yfinance}
+  forex:
+    - {symbol: "EURUSD=X", name: 欧元/美元, source: yfinance}
+    - {symbol: "USDJPY=X", name: 美元/日元, source: yfinance}
+    - {symbol: "GBPUSD=X", name: 英镑/美元, source: yfinance}
+    - {symbol: "AUDUSD=X", name: 澳元/美元, source: yfinance}
+    - {symbol: "DX-Y.NYB", name: 美元指数, source: yfinance}
+  crypto:
+    - {symbol: BTC/USDT, name: 比特币,     source: ccxt}
+    - {symbol: ETH/USDT, name: 以太坊,     source: ccxt}
+    - {symbol: SOL/USDT, name: Solana,     source: ccxt}
+    - {symbol: BNB/USDT, name: BNB,        source: ccxt}
+    - {symbol: XRP/USDT, name: XRP,        source: ccxt}
