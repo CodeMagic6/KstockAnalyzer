@@ -17,17 +17,28 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from ..adapters import get_adapter
-from ..config import load_config, scan_params, score_weights
+from ..config import load_config, scan_params, score_weights, timeframe_params
 from ..core.catalog import available_markets, load_instruments
 from ..core.models import DataUnavailable, Instrument, Signal
 from ..journal import append_signals, read_signals
-from ..scan import build_signal, classify, compute_features
+from ..scan import build_signal, classify, classify_phase, compute_features
 from ..scan.factors import donchian, ema
 from .cache import TTLCache
 from .jobs import ScanJobManager
 
-VERSION = "0.2.0"
-TIMEFRAMES = ["1d", "4h", "1h", "30m", "15m"]
+VERSION = "0.3.0"
+# 周期 -> 中文标签；周期越长，看的是更大的波段结构
+TIMEFRAME_LABELS: dict[str, str] = {
+    "1d": "日线",
+    "4h": "4 小时",
+    "1h": "1 小时",
+    "30m": "30 分钟",
+    "15m": "15 分钟",
+    "1wk": "周线",
+    "1mo": "月线",
+    "1y": "年线",
+}
+TIMEFRAMES = list(TIMEFRAME_LABELS)
 MARKET_LABEL = {"us": "美股", "futures": "商品期货", "forex": "外汇", "crypto": "加密"}
 JOURNAL_DIR = Path(__file__).resolve().parents[2] / "journal"
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -102,7 +113,9 @@ def create_app(config_path: str | None = None) -> FastAPI:
             )
         return {
             "markets": groups,
-            "timeframes": TIMEFRAMES,
+            "timeframes": [
+                {"key": key, "label": TIMEFRAME_LABELS[key]} for key in TIMEFRAMES
+            ],
             "default_timeframe": str(params["timeframe"]),
             "default_min_score": float(params["min_score"]),
         }
@@ -130,9 +143,11 @@ def create_app(config_path: str | None = None) -> FastAPI:
         if not actionable:
             return {"saved": 0, "path": None, "message": "本次扫描没有可交易信号"}
         path = append_signals([Signal(**s) for s in actionable])
+        if path is None:
+            return {"saved": 0, "path": None, "message": "没有新信号：今日账本已有相同记录（已去重）"}
         return {
             "saved": len(actionable),
-            "path": str(path) if path else None,
+            "path": str(path),
             "message": f"已写入 {len(actionable)} 条信号",
         }
 
@@ -148,27 +163,33 @@ def create_app(config_path: str | None = None) -> FastAPI:
         if timeframe not in TIMEFRAMES:
             raise HTTPException(status_code=400, detail=f"不支持的周期: {timeframe}")
 
+        # 年线等长周期使用更短的均线窗口，参数按周期取
+        tf_params = timeframe_params(config, timeframe)
+
         # 缓存整段行情（而不是截断后的），这样换 limit 不用重新拉数据
         full = candles.get_or_set(
             ("candles", instrument.symbol, timeframe),
             lambda: get_adapter(instrument).fetch_ohlcv(
-                instrument, timeframe, int(params["lookback"])
+                instrument, timeframe, int(tf_params["lookback"])
             ),
         )
 
         df = full.tail(limit)
-        upper_full, lower_full = donchian(full, int(params["donchian_window"]))
-        ema_fast = ema(full["close"], int(params["ema_fast"]))
-        ema_slow = ema(full["close"], int(params["ema_slow"]))
-        ema_trend = ema(full["close"], int(params["ema_trend"]))
+        upper_full, lower_full = donchian(full, int(tf_params["donchian_window"]))
+        ema_fast = ema(full["close"], int(tf_params["ema_fast"]))
+        ema_slow = ema(full["close"], int(tf_params["ema_slow"]))
+        ema_trend = ema(full["close"], int(tf_params["ema_trend"]))
 
         signal: dict[str, Any] | None = None
         warning = ""
         try:
             # 指标算在完整历史上，前端只截取显示区间，避免 EMA200 因显示区间过短算不出来
-            features = compute_features(full, params)
-            regime = classify(features, params)
-            signal = build_signal(instrument, features, regime, params, weights, timeframe).to_dict()
+            features = compute_features(full, tf_params)
+            regime = classify(features, tf_params)
+            phase = classify_phase(full, features, tf_params)
+            signal = build_signal(
+                instrument, features, regime, tf_params, weights, timeframe, phase=phase
+            ).to_dict()
         except DataUnavailable as exc:
             warning = str(exc)
 
@@ -190,9 +211,9 @@ def create_app(config_path: str | None = None) -> FastAPI:
                 for ts, row in df.iterrows()
             ],
             "indicators": {
-                f"ema{int(params['ema_fast'])}": _series(ema_fast.tail(limit)),
-                f"ema{int(params['ema_slow'])}": _series(ema_slow.tail(limit)),
-                f"ema{int(params['ema_trend'])}": _series(ema_trend.tail(limit)),
+                f"ema{int(tf_params['ema_fast'])}": _series(ema_fast.tail(limit)),
+                f"ema{int(tf_params['ema_slow'])}": _series(ema_slow.tail(limit)),
+                f"ema{int(tf_params['ema_trend'])}": _series(ema_trend.tail(limit)),
                 "donchian_upper": _series(upper_full.tail(limit)),
                 "donchian_lower": _series(lower_full.tail(limit)),
             },

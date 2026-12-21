@@ -25,10 +25,22 @@
     <label>周期
       <select id="timeframe"></select>
     </label>
-    <label>最低分
+    <label>图表
+      <select id="chartType">
+        <option value="candle">蜡烛图</option>
+        <option value="ohlc">美国线</option>
+        <option value="line">收盘线</option>
+      </select>
+    </label>
+    <label title="分数是多因子共振强度，不是趋势可信度；低于门槛会自动降级为观望">
+      最低分
       <input id="minScore" type="number" value="60" min="0" max="100" step="1" />
+      <span class="hint">60 观察 / 70 可做 / 80 强共振</span>
     </label>
     <label class="check"><input type="checkbox" id="onlyActionable" /> 只看可交易</label>
+    <label class="check" title="只看箱体整理与突破初期：这两类才是波段起点附近">
+      <input type="checkbox" id="onlyEarly" /> 只看起点
+    </label>
     <button id="btnScan" class="primary">开始扫描</button>
     <button id="btnRefresh">强制刷新行情</button>
     <button id="btnSave">写入账本</button>
@@ -47,9 +59,17 @@
         <table id="signalTable">
           <thead>
             <tr>
-              <th>标的</th><th>名称</th><th>市场</th><th>方向</th>
-              <th class="num">分数</th><th>状态</th>
-              <th class="num">价格</th><th class="num">止损</th><th class="num">止盈</th><th class="num">RR</th>
+              <th data-key="symbol">标的</th>
+              <th data-key="name">名称</th>
+              <th data-key="asset_class">市场</th>
+              <th data-key="direction">方向</th>
+              <th class="num" data-key="score">分数</th>
+              <th data-key="phase" title="箱体整理/突破初期 = 波段起点附近；趋势中段 = 已走一段；趋势末段 = 延伸风险">阶段</th>
+              <th data-key="regime">状态</th>
+              <th class="num" data-key="price">价格</th>
+              <th class="num" data-key="stop_loss">止损</th>
+              <th class="num" data-key="take_profit">止盈</th>
+              <th class="num" data-key="risk_reward">RR</th>
             </tr>
           </thead>
           <tbody></tbody>
@@ -68,7 +88,7 @@
       <div class="chart-box" id="chartBox">
         <canvas id="chart"></canvas>
         <div id="tooltip" class="tooltip hidden"></div>
-        <div id="chartHint" class="chart-hint">← 点击左侧任意标的查看 K 线、均线与止损止盈</div>
+        <div id="chartHint" class="chart-hint">← 点击左侧任意标的查看 K 线、均线、阶段与止损止盈</div>
       </div>
       <div id="legend" class="legend"></div>
     </section>

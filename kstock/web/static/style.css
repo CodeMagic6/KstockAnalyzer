@@ -120,6 +120,19 @@ button.ghost { background: transparent; }
 }
 
 .muted { color: var(--muted); font-size: 11px; }
+.hint { color: #5f6b7c; font-size: 10px; white-space: nowrap; }
+
+/* 表头三态排序：默认 -> 降序 -> 升序 -> 还原 */
+thead th[data-key] { cursor: pointer; user-select: none; }
+thead th[data-key]:hover { color: var(--text); }
+thead th .arrow { color: var(--accent); font-size: 9px; margin-left: 3px; }
+
+/* 波段阶段标签 */
+.tag.phase-base { background: rgba(79, 157, 255, .16); color: #4f9dff; border: 1px solid rgba(79, 157, 255, .4); }
+.tag.phase-breakout { background: rgba(38, 166, 154, .18); color: #26a69a; border: 1px solid rgba(38, 166, 154, .45); }
+.tag.phase-trend { background: rgba(246, 195, 67, .14); color: #f6c343; border: 1px solid rgba(246, 195, 67, .38); }
+.tag.phase-extended { background: rgba(239, 83, 80, .16); color: #ef5350; border: 1px solid rgba(239, 83, 80, .42); }
+.tag.phase-none { background: rgba(124, 135, 152, .12); color: #7c8798; border: 1px solid rgba(124, 135, 152, .3); }
 
 /* ---------- 主体 ---------- */
 main {
