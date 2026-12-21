@@ -46,6 +46,33 @@ weights:
   macd: 10
   regime: 20
 
+# 告警推送：扫描完成后自动把达标的新信号推出去（也可在界面手动推送/测试）
+alerts:
+  enabled: false          # 总开关；关着时扫描不会推送
+  min_score: 70           # 只推分数 ≥ 该值的信号
+  dedupe_hours: 12        # 同一标的+周期+方向+阶段在该窗口内只推一次
+  max_per_message: 20     # 单封邮件最多列多少条
+  email:
+    enabled: false
+    smtp_host: ""         # 如 smtp.qq.com / smtp.163.com / smtp.gmail.com
+    smtp_port: 465
+    use_ssl: true         # 465 端口用 true；587 改成 false 走 STARTTLS
+    starttls: true        # use_ssl 为 false 时是否升级 STARTTLS（内网无 TLS 中转可设 false）
+    username: ""          # 登录账号，通常与发件地址相同
+    password: ""          # 邮箱授权码（不是登录密码）；留空则读环境变量 KSTOCK_SMTP_PASSWORD
+    from_addr: ""         # 发件地址，留空则用 username
+    to_addrs: []          # 收件人列表，如 ["me@example.com"]
+  # 以下渠道尚未实现，只保留配置位，填了也不会推送
+  wecom:
+    enabled: false
+    webhook: ""
+  serverchan:
+    enabled: false
+    send_key: ""
+  webhook:
+    enabled: false
+    url: ""
+
 # 标的池：source 决定使用哪个适配器（yfinance / ccxt / mt5）
 # 想扫更多品种直接在这里加行即可；也可以复制本文件改完用 --config 指定
 universe:

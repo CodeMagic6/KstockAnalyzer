@@ -55,6 +55,24 @@ DEFAULTS: dict[str, Any] = {
         "macd": 10,
         "regime": 20,
     },
+    # 告警推送：目前只实现邮件渠道，其余渠道仅保留配置位
+    "alerts": {
+        "enabled": False,
+        "min_score": 70.0,
+        "dedupe_hours": 12.0,
+        "max_per_message": 20,
+        "email": {
+            "enabled": False,
+            "smtp_host": "",
+            "smtp_port": 465,
+            "use_ssl": True,
+            "starttls": True,
+            "username": "",
+            "password": "",
+            "from_addr": "",
+            "to_addrs": [],
+        },
+    },
 }
 
 
