@@ -1020,6 +1020,49 @@ function renderTrackStats(data, horizon, group) {
   el('trackStatsEmpty').classList.toggle('hidden', evaluated > 0);
 }
 
+/* ------------------------------ 邮件告警 ------------------------------ */
+
+async function openAlerts() {
+  const dialog = el('alertsDialog');
+  el('alertsStatus').textContent = '加载中…';
+  try {
+    renderAlerts(await api('/api/alerts'));
+  } catch (err) {
+    el('alertsStatus').textContent = `告警配置读取失败：${err.message}`;
+  }
+  dialog.showModal();
+}
+
+function renderAlerts(info) {
+  const email = (info.channels || []).find((c) => c.name === 'email');
+  const rows = [
+    `总开关 <b class="${info.enabled ? 'ok' : 'bad'}">${info.enabled ? '已启用' : '未启用'}</b>`,
+    `分数门槛 <b>${Number(info.min_score).toFixed(0)}</b>　去重窗口 <b>${info.dedupe_hours}</b> 小时　单封上限 <b>${info.max_per_message}</b> 条`,
+  ];
+  if (email) {
+    rows.push(`SMTP <b>${email.host}:${email.port}</b>（${email.use_ssl ? 'SSL' : 'STARTTLS'}）`);
+    rows.push(`发件人 <b>${email.from || '—'}</b>　收件人 <b>${(email.to || []).join(', ') || '—'}</b>`);
+    rows.push(`配置状态 <b class="${email.configured ? 'ok' : 'bad'}">${email.configured ? '完整' : '不完整'}</b>`);
+  } else {
+    rows.push('<b class="bad">没有已启用的渠道</b>：在 config/default.yaml 的 alerts.email 里填写 SMTP 并设 enabled: true');
+  }
+  el('alertsStatus').innerHTML = rows.join('<br />');
+}
+
+async function sendAlert(kind) {
+  const path = kind === 'test' ? '/api/alerts/test' : '/api/alerts/push';
+  el('alertMeta').textContent = '发送中…';
+  try {
+    const result = await api(path, { method: 'POST' });
+    el('alertMeta').textContent = '';
+    toast(result.message);
+    if (result.sent > 0) renderAlerts(await api('/api/alerts'));
+  } catch (err) {
+    el('alertMeta').textContent = '';
+    toast(`${kind === 'test' ? '测试' : '推送'}失败：${err.message}`);
+  }
+}
+
 /* ------------------------------ 初始化 ------------------------------ */
 
 let chart = null;
@@ -1102,6 +1145,12 @@ async function init() {
   });
   el('btnFields').addEventListener('click', openFields);
   el('btnCloseFields').addEventListener('click', () => el('fieldsDialog').close());
+
+  // 邮件告警
+  el('btnAlerts').addEventListener('click', openAlerts);
+  el('btnCloseAlerts').addEventListener('click', () => el('alertsDialog').close());
+  el('btnAlertTest').addEventListener('click', () => sendAlert('test'));
+  el('btnAlertPush').addEventListener('click', () => sendAlert('push'));
 
   // 表头点击：降序 -> 升序 -> 还原
   document.querySelectorAll('#signalTable thead th[data-key]').forEach((th) => {

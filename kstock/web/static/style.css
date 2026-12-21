@@ -169,6 +169,13 @@ button.ghost { background: transparent; }
 .fields-dialog .table-wrap { max-height: 60vh; }
 .fields-dialog code { color: var(--blue); }
 
+/* 告警设置弹窗 */
+.alert-status { padding: 12px 16px; font-size: 12px; line-height: 1.9; color: var(--muted); }
+.alert-status b { color: var(--text); font-weight: 600; }
+.alert-status b.ok { color: var(--green); }
+.alert-status b.bad { color: var(--yellow); }
+.alert-actions { display: flex; align-items: center; gap: 10px; padding: 0 16px 10px; }
+
 /* 表头三态排序：默认 -> 降序 -> 升序 -> 还原 */
 thead th[data-key] { cursor: pointer; user-select: none; }
 thead th[data-key]:hover { color: var(--text); }

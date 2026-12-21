@@ -107,6 +107,9 @@ tests/                   # 28 个离线单测（合成行情，不依赖网络�
 | `GET /api/journal/dates` / `GET /api/journal` | 信号账本日期与记录 |
 | `POST /api/journal/save` | 把最近一次扫描的可交易信号写入账本 |
 | `GET /api/tracking` | 账本信号的 T+N 表现跟踪（`date=all` 或某天、`horizons=5,10,20`、`refresh=true` 重算） |
+| `GET /api/alerts` | 告警配置摘要（不含密码） |
+| `POST /api/alerts/test` | 发一封测试邮件 |
+| `POST /api/alerts/push` | 把最近一次扫描里达标的新信号手动推一次 |
 
 默认标的池 82 个（美股 36 / 期货 21 / 外汇 13 / 加密 12），可在 `config/default.yaml` 的 `universe` 里自行加行。
 扫描按 `scan.max_workers`（默认 4）并发拉行情，全市场首轮约 1.5–2.5 分钟；
@@ -165,6 +168,37 @@ tests/                   # 28 个离线单测（合成行情，不依赖网络�
 - **分组胜率**：按阶段 / 方向 / 市场 / 周期分组，给出样本数、止盈命中率（止盈 ÷（止盈+止损））、平均收益、平均 MFE/MAE，首行是整体。
 - 行情结果缓存 10 分钟；点「重新核算」强制重拉。当日刚写入的信号通常显示「待跟踪」，属于正常——需要后续 K 线走出来。
 
+## 邮件告警
+
+扫描完成后自动把「有方向且分数达标」的新信号推一封邮件，避免一直盯着界面。界面顶部「告警」按钮可以看配置状态、发测试邮件、手动推送本次扫描。
+
+配置在 `config/default.yaml` 的 `alerts` 段，**改完需重启服务**：
+
+```yaml
+alerts:
+  enabled: true            # 总开关
+  min_score: 70            # 只推分数 ≥ 该值的信号
+  dedupe_hours: 12         # 同一标的+周期+方向+阶段在该窗口内只推一次
+  max_per_message: 20      # 单封邮件最多列多少条
+  email:
+    enabled: true
+    smtp_host: smtp.qq.com
+    smtp_port: 465
+    use_ssl: true          # 465 用 true；587 改 false 走 STARTTLS
+    starttls: true         # use_ssl 为 false 时才生效
+    username: you@qq.com
+    password: ""           # 邮箱授权码；留空则读环境变量 KSTOCK_SMTP_PASSWORD
+    from_addr: ""          # 留空用 username
+    to_addrs: ["me@example.com"]
+```
+
+`kstock/alerts.py` 的实现要点：
+
+- 渠道是可插拔的 `Channel`，目前只实现 SMTP 邮件；`wecom` / `serverchan` / `webhook` 只留了配置位，填了也不会推。
+- 去重状态写 `journal/alert-state.json`，按标的方向去重，过期记录自动清理；
+- 某条信号推送失败不会标记已推，下次还会重试；单个渠道失败不影响其他渠道；
+- 推送失败只记日志、不影响扫描结果，界面会提示失败原因。
+
 ## 数据源与降级策略
 
 | 市场 | 首选 | 降级 1 | 降级 2 |
@@ -178,7 +212,7 @@ tests/                   # 28 个离线单测（合成行情，不依赖网络�
 
 ## 配置
 
-`config/default.yaml` 可调：扫描周期与回看长度、各指标窗口、高波动分位阈值、ADX 趋势阈值、SL/TP 的 ATR 倍数、分数门槛、请求间隔（防限流）、打分权重、波段阶段阈值（箱体窗口/振幅/延伸倍数）、`timeframe_profiles`（按周期覆盖参数）、四个市场的标的池。
+`config/default.yaml` 可调：扫描周期与回看长度、各指标窗口、高波动分位阈值、ADX 趋势阈值、SL/TP 的 ATR 倍数、分数门槛、请求间隔（防限流）、打分权重、波段阶段阈值（箱体窗口/振幅/延伸倍数）、`timeframe_profiles`（按周期覆盖参数）、告警推送（`alerts`）、四个市场的标的池。
 
 ```bash
 python -m kstock --config my.yaml scan --market crypto
@@ -198,7 +232,7 @@ python -m kstock --config my.yaml scan --market crypto
 ## 后续计划
 
 1. LLM 复核层：OpenAI 兼容抽象（可换任意兼容 API），只做解释与排雷
-2. 告警：SMTP 邮件 / 企微 / QQ 推送 + 去重限流
+2. 更多告警渠道：企业微信机器人 / Server酱 / 通用 Webhook（配置位已留）
 3. 回测与执行：NautilusTrader 为主引擎，freqtrade 作加密沙箱
 
 ## 免责声明

@@ -45,6 +45,7 @@
     <button id="btnRefresh">强制刷新行情</button>
     <button id="btnSave">写入账本</button>
     <button id="btnJournal">信号账本</button>
+    <button id="btnAlerts">告警</button>
     <div class="progress-wrap"><div id="progressBar"></div></div>
     <span id="scanMeta" class="muted"></span>
   </section>
@@ -199,6 +200,24 @@
     <div class="table-wrap">
       <table id="fieldsTable"><thead><tr><th>字段</th><th>说明</th></tr></thead><tbody></tbody></table>
     </div>
+  </dialog>
+
+  <dialog id="alertsDialog" class="fields-dialog">
+    <div class="fd-head">
+      <h2>邮件告警</h2>
+      <button id="btnCloseAlerts" class="ghost">关闭</button>
+    </div>
+    <div id="alertsStatus" class="alert-status">加载中…</div>
+    <div class="alert-actions">
+      <button id="btnAlertTest" class="primary">发送测试邮件</button>
+      <button id="btnAlertPush">推送本次扫描</button>
+      <span id="alertMeta" class="muted"></span>
+    </div>
+    <p class="muted">
+      配置写在 <code>config/default.yaml</code> 的 <code>alerts</code> 段（smtp_host / username / password / to_addrs），
+      改完重启服务生效；密码可改用环境变量 <code>KSTOCK_SMTP_PASSWORD</code>。
+      开启 <code>enabled: true</code> 后，每次扫描完成会自动推送达标的新信号，同一标的同方向在去重窗口内只推一次。
+    </p>
   </dialog>
 
   <script src="/static/app.js"></script>

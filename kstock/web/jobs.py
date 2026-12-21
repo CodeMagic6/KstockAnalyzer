@@ -6,16 +6,19 @@
 
 from __future__ import annotations
 
+import logging
 import threading
 import time
 import uuid
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Callable
 
 from ..config import load_config, scan_params
 from ..core.catalog import load_instruments
 from ..core.models import Instrument, Signal
 from ..scan import scan_market
+
+LOGGER = logging.getLogger(__name__)
 
 
 @dataclass
@@ -88,8 +91,12 @@ class ScanJobManager:
         min_score: float | None = None,
         refresh: bool = False,
         config: dict[str, Any] | None = None,
+        on_done: Callable[["ScanJob"], None] | None = None,
     ) -> dict[str, Any]:
-        """提交扫描任务。refresh=False 时优先复用缓存或正在跑的任务。"""
+        """提交扫描任务。refresh=False 时优先复用缓存或正在跑的任务。
+
+        on_done 只在真正跑完一次扫描后触发（命中缓存不会触发），用于推送告警。
+        """
         cfg = config or load_config()
         signature = (market, timeframe, -1.0 if min_score is None else round(float(min_score), 2))
 
@@ -117,12 +124,20 @@ class ScanJobManager:
 
             self._current = job
             thread = threading.Thread(
-                target=self._run, args=(job, cfg), name=f"scan-{job.job_id}", daemon=True
+                target=self._run,
+                args=(job, cfg, on_done),
+                name=f"scan-{job.job_id}",
+                daemon=True,
             )
             thread.start()
             return job.snapshot()
 
-    def _run(self, job: ScanJob, cfg: dict[str, Any]) -> None:
+    def _run(
+        self,
+        job: ScanJob,
+        cfg: dict[str, Any],
+        on_done: Callable[[ScanJob], None] | None = None,
+    ) -> None:
         try:
             scan_config = _with_min_score(cfg, job.min_score)
 
@@ -149,6 +164,11 @@ class ScanJobManager:
                 job.status = "done"
                 job.finished_at = time.time()
                 self._latest[job.signature] = job
+            if on_done is not None:
+                try:
+                    on_done(job)
+                except Exception as exc:  # 推送失败不该把已完成的扫描标成 error
+                    LOGGER.warning("扫描完成回调失败: %s", exc)
         except Exception as exc:  # 任务级兜底，保证界面能拿到错误而不是一直转圈
             with self._lock:
                 job.status = "error"

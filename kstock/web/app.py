@@ -17,6 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from ..adapters import get_adapter
+from ..alerts import build_notifier
 from ..config import load_config, scan_params, score_weights, timeframe_params
 from ..core.catalog import available_markets, load_instruments
 from ..core.models import DataUnavailable, Instrument, Signal
@@ -88,6 +89,7 @@ def create_app(config_path: str | None = None) -> FastAPI:
     # T+N 跟踪要拉整段历史，命中一次用久一点，避免每开一次抽屉就重扫全市场
     tracking_candles = TTLCache(ttl_seconds=600.0)
     jobs = ScanJobManager(ttl_seconds=300.0)
+    notifier = build_notifier(config, state_path=JOURNAL_DIR / "alert-state.json")
 
     index: dict[str, Instrument] = {}
     for market in available_markets():
@@ -138,12 +140,17 @@ def create_app(config_path: str | None = None) -> FastAPI:
 
     @app.post("/api/scan")
     def start_scan(body: ScanRequest) -> dict[str, Any]:
+        def push_alerts(job: Any) -> None:
+            # 扫描跑完自动推一次；推送失败只记日志，不影响扫描结果
+            notifier.push(job.signals, reason=f"扫描完成 · {job.market} · {job.timeframe}")
+
         return jobs.start(
             market=body.market,
             timeframe=body.timeframe,
             min_score=body.min_score,
             refresh=body.refresh,
             config=config,
+            on_done=push_alerts,
         )
 
     @app.get("/api/scan/status")
@@ -328,6 +335,24 @@ def create_app(config_path: str | None = None) -> FastAPI:
         result = track_records(records, fetch, wanted)
         result["date"] = date or "all"
         return result
+
+    @app.get("/api/alerts")
+    def alerts_status() -> dict[str, Any]:
+        """告警配置摘要（不含密码），供界面显示状态。"""
+        return notifier.describe()
+
+    @app.post("/api/alerts/test")
+    def alerts_test() -> dict[str, Any]:
+        """发一封测试邮件，不写去重状态。"""
+        return notifier.send_test()
+
+    @app.post("/api/alerts/push")
+    def alerts_push() -> dict[str, Any]:
+        """把最近一次扫描里达标的新信号手动推一次。"""
+        job = jobs.last_done()
+        if job is None:
+            raise HTTPException(status_code=409, detail="还没有完成的扫描，先扫描一次")
+        return notifier.push(job.signals, reason="手动推送")
 
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
