@@ -13,6 +13,8 @@ dependencies = [
     "yfinance>=0.2.40",
     "ccxt>=4.2",
     "PyYAML>=6.0",
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
 ]
 
 [project.optional-dependencies]
@@ -21,6 +23,7 @@ dev = ["pytest>=8.0"]
 
 [project.scripts]
 kstock = "kstock.cli:main"
+kstock-web = "kstock.web.__main__:main"
 
 [tool.setuptools.packages.find]
 include = ["kstock*"]

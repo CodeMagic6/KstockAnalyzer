@@ -2,12 +2,16 @@
 
 跨资产（美股 / 加密 / 商品期货 / 外汇）规则化行情扫描与波段信号引擎。
 
-当前进度：**步骤 1–2 最小骨架**——统一数据层 + 纯规则扫描打分，可离线测试、可对真实行情跑出信号。
-后续再叠加看盘 UI、LLM 复核、告警推送与回测执行。
+当前进度：**步骤 1–3**——统一数据层 + 规则化扫描打分 + CLI + 信号账本 + 中文看盘 Web 界面（可在浏览器里直接实测）。
+后续再叠加 LLM 复核、告警推送与回测执行。
 
 ## 能做什么
 
 ```bash
+# 启动看盘界面（推荐，浏览器里点着看）
+.\start_web.ps1                 # Windows，默认 http://127.0.0.1:8848
+python -m kstock.web --open     # 跨平台等价写法
+
 # 列出各市场标的池
 python -m kstock list
 
@@ -17,6 +21,10 @@ python -m kstock scan --market futures --detail
 # 扫描全部市场，输出 JSON，并把可交易信号写进账本
 python -m kstock scan --market all --format json --save
 ```
+
+看盘界面包含：全市场扫描表（分数/方向/状态/止损止盈）、可点击的标的详情、
+自绘 K 线图（EMA20/50/200 + 唐奇安通道 + 止损止盈线 + 成交量，支持滚轮缩放与拖动平移）、
+信号卡（分项打分与理由）、市场/周期/最低分筛选、一键写入信号账本与账本查看。
 
 输出示例：
 
@@ -35,6 +43,7 @@ python -m venv .venv
 # source .venv/bin/activate && pip install -e ".[dev]"   # macOS / Linux
 
 python -m kstock scan --market us --top 5 --detail
+python -m kstock.web --open          # 打开看盘界面
 python -m pytest -q
 ```
 
@@ -57,12 +66,36 @@ kstock/
 │   ├── regime.py        # 上升趋势 / 下降趋势 / 震荡 / 高波动
 │   ├── score.py         # 0~100 共振打分 + ATR 止损止盈
 │   └── universe.py      # 扫描编排：单个标的失败不影响整体
+├── web/                 # 看盘服务（FastAPI + 零依赖前端）
+│   ├── app.py           # REST 接口：扫描/K线/账本
+│   ├── jobs.py          # 后台扫描任务与进度轮询
+│   ├── cache.py         # 行情 TTL 缓存
+│   ├── __main__.py      # python -m kstock.web
+│   └── static/          # index.html / style.css / app.js（canvas 自绘 K 线）
 ├── config.py            # 配置加载与参数归一化
 ├── journal.py           # 信号账本（JSONL，供后续 T+N 跟踪）
 └── cli.py               # kstock scan / list
 config/default.yaml      # 扫描参数、打分权重、标的池
+start_web.ps1            # Windows 一键启动看盘服务
 tests/                   # 28 个离线单测（合成行情，不依赖网络）
 ```
+
+## 看盘接口
+
+服务默认监听 `127.0.0.1:8848`，接口都在 `/api` 下：
+
+| 接口 | 说明 |
+|---|---|
+| `GET /api/health` | 健康检查与配置摘要 |
+| `GET /api/markets` | 市场分组、标的池、可选周期 |
+| `POST /api/scan` | 提交扫描任务（`market/timeframe/min_score/refresh`），后台线程执行 |
+| `GET /api/scan/status` | 扫描进度与已产出的信号 |
+| `GET /api/candles` | 单标的 K 线 + 指标 + 信号（用于图表） |
+| `GET /api/journal/dates` / `GET /api/journal` | 信号账本日期与记录 |
+| `POST /api/journal/save` | 把最近一次扫描的可交易信号写入账本 |
+
+全市场 24 个标的串行拉行情约需 60–90 秒，因此扫描拆成「提交任务 + 轮询进度」，
+扫描过程中表格会边跑边填，不必等整轮跑完。行情有 90 秒 TTL 缓存，翻看同一标的不会重复请求。
 
 ## 信号是怎么算出来的
 
@@ -106,11 +139,10 @@ python -m kstock --config my.yaml scan --market crypto
 
 ## 后续计划
 
-1. 看盘 UI：KLineChart 主图 + 扫描表 + 信号卡
-2. LLM 复核层：OpenAI 兼容抽象，只做解释与排雷
-3. 告警：SMTP 邮件 / 企微 / QQ 推送 + 去重限流
-4. T+N 公开账本：信号入场后 5/10/20 期表现跟踪
-5. 回测与执行：NautilusTrader 为主引擎，freqtrade 作加密沙箱
+1. LLM 复核层：OpenAI 兼容抽象（可换任意兼容 API），只做解释与排雷
+2. 告警：SMTP 邮件 / 企微 / QQ 推送 + 去重限流
+3. T+N 公开账本：信号入场后 5/10/20 期表现跟踪
+4. 回测与执行：NautilusTrader 为主引擎，freqtrade 作加密沙箱
 
 ## 免责声明
 
