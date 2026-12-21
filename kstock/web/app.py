@@ -23,6 +23,7 @@ from ..core.models import DataUnavailable, Instrument, Signal
 from ..journal import append_signals, read_signals
 from ..scan import build_signal, classify, classify_phase, compute_features
 from ..scan.factors import donchian, ema
+from ..scan.screener import FIELDS, ScreenerError, evaluate_expression
 from .cache import TTLCache
 from .jobs import ScanJobManager
 
@@ -50,6 +51,10 @@ class ScanRequest(BaseModel):
     timeframe: str = "1d"
     min_score: float | None = None
     refresh: bool = False
+
+
+class ScreenerRequest(BaseModel):
+    expression: str = ""
 
 
 def _clean(value: Any) -> Any:
@@ -133,6 +138,27 @@ def create_app(config_path: str | None = None) -> FastAPI:
     @app.get("/api/scan/status")
     def scan_status() -> dict[str, Any]:
         return jobs.status()
+
+    @app.get("/api/fields")
+    def screener_fields() -> dict[str, Any]:
+        """筛选器可用字段与中文说明。"""
+        return {"fields": [{"name": name, "desc": desc} for name, desc in FIELDS.items()]}
+
+    @app.post("/api/screener")
+    def screen(body: ScreenerRequest) -> dict[str, Any]:
+        """对最近一次扫描结果做条件筛选，返回命中的标的代码。"""
+        job = jobs.last_done()
+        if job is None:
+            raise HTTPException(status_code=409, detail="还没有完成的扫描，先扫描一次")
+        try:
+            matched = evaluate_expression(body.expression, job.signals)
+        except ScreenerError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {
+            "expression": body.expression,
+            "count": len(matched),
+            "symbols": [row["symbol"] for row in matched],
+        }
 
     @app.post("/api/journal/save")
     def journal_save() -> dict[str, Any]:

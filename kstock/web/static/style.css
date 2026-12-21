@@ -122,6 +122,53 @@ button.ghost { background: transparent; }
 .muted { color: var(--muted); font-size: 11px; }
 .hint { color: #5f6b7c; font-size: 10px; white-space: nowrap; }
 
+/* 条件筛选栏 */
+.screenbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 18px;
+  background: #111721;
+  border-bottom: 1px solid var(--border);
+}
+.screenbar .sb-label { color: var(--muted); font-size: 12px; }
+.screenbar input[type="text"] {
+  flex: 1;
+  min-width: 240px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  padding: 6px 10px;
+  font-size: 12px;
+  font-family: Consolas, "Courier New", monospace;
+  outline: none;
+}
+.screenbar input[type="text"]:focus { border-color: var(--accent); }
+
+.chart-tools { display: flex; align-items: center; gap: 10px; }
+
+/* 字段说明弹窗 */
+.fields-dialog {
+  width: min(720px, 92vw);
+  max-height: 80vh;
+  padding: 0;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.fields-dialog::backdrop { background: rgba(0, 0, 0, .55); }
+.fd-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 16px; border-bottom: 1px solid var(--border);
+}
+.fd-head h2 { margin: 0; font-size: 13px; }
+.fields-dialog p { padding: 0 16px; }
+.fields-dialog .table-wrap { max-height: 60vh; }
+.fields-dialog code { color: var(--blue); }
+
 /* 表头三态排序：默认 -> 降序 -> 升序 -> 还原 */
 thead th[data-key] { cursor: pointer; user-select: none; }
 thead th[data-key]:hover { color: var(--text); }

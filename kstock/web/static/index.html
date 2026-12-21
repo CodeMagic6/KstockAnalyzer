@@ -49,6 +49,24 @@
     <span id="scanMeta" class="muted"></span>
   </section>
 
+  <section class="screenbar">
+    <span class="sb-label">条件筛选</span>
+    <input id="screenExpr" type="text" spellcheck="false"
+           placeholder='例如：kdj_k < 30 and volume_ratio > 2 and low20_break == 1' />
+    <button id="btnScreen" class="primary">筛选</button>
+    <button id="btnScreenClear">清除</button>
+    <select id="screenPreset">
+      <option value="">常用条件…</option>
+      <option value='kdj_k &lt; 30 and volume_ratio &gt; 2 and low20_break == 1'>超跌放量破新低</option>
+      <option value='volume_ratio &gt; 2 and high20_break == 1 and phase == "breakout"'>放量突破（起点）</option>
+      <option value='adx &gt; 30 and rsi &gt; 40 and rsi &lt; 55 and chg_5 &lt; 0'>强趋势回踩</option>
+      <option value='dist_low52 &lt; 5 and low20_break == 1'>接近 52 周新低</option>
+      <option value='phase == "base" and kdj_j &lt; 20'>箱体 + KDJ 超卖</option>
+    </select>
+    <button id="btnFields" class="ghost">字段说明</button>
+    <span id="screenMeta" class="muted"></span>
+  </section>
+
   <main>
     <section class="panel table-panel">
       <div class="panel-head">
@@ -63,9 +81,9 @@
               <th data-key="name">名称</th>
               <th data-key="asset_class">市场</th>
               <th data-key="direction">方向</th>
-              <th class="num" data-key="score">分数</th>
+              <th class="num" data-key="score" title="分数 = 该方向的共振强度（入场配合度），不是趋势可信度">分数</th>
               <th data-key="phase" title="箱体整理/突破初期 = 波段起点附近；趋势中段 = 已走一段；趋势末段 = 延伸风险">阶段</th>
-              <th data-key="regime">状态</th>
+              <th data-key="regime" title="状态 = 行情性质（ADX/ATR 分位/均线斜率判定），与阶段一起看">状态</th>
               <th class="num" data-key="price">价格</th>
               <th class="num" data-key="stop_loss">止损</th>
               <th class="num" data-key="take_profit">止盈</th>
@@ -82,7 +100,12 @@
     <section class="panel chart-panel">
       <div class="panel-head">
         <h2 id="chartTitle">K 线</h2>
-        <span id="chartMeta" class="muted">从左侧选择标的</span>
+        <div class="chart-tools">
+          <select id="chartTimeframe" title="只切图表周期，不会触发重新扫描">
+            <option value="auto">跟随扫描周期</option>
+          </select>
+          <span id="chartMeta" class="muted">从左侧选择标的</span>
+        </div>
       </div>
       <div id="signalCard" class="signal-card hidden"></div>
       <div class="chart-box" id="chartBox">
@@ -115,6 +138,18 @@
   </aside>
 
   <div id="toast" class="toast hidden"></div>
+
+  <dialog id="fieldsDialog" class="fields-dialog">
+    <div class="fd-head">
+      <h2>筛选字段说明</h2>
+      <button id="btnCloseFields" class="ghost">关闭</button>
+    </div>
+    <p class="muted">支持 <code>and / or / not</code>、比较运算与四则运算；布尔值用 1 / 0 表示。</p>
+    <div class="table-wrap">
+      <table id="fieldsTable"><thead><tr><th>字段</th><th>说明</th></tr></thead><tbody></tbody></table>
+    </div>
+  </dialog>
+
   <script src="/static/app.js"></script>
 </body>
 </html>

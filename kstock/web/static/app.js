@@ -20,6 +20,12 @@ const state = {
   chartType: CHART_TYPES.includes(localStorage.getItem('kstock.chartType'))
     ? localStorage.getItem('kstock.chartType')
     : 'candle',
+  // 图表周期：auto = 跟随扫描周期；只影响右侧图表，不触发重新扫描
+  chartTimeframe: 'auto',
+  // 每个「市场|周期」的扫描结果缓存，切回来不用重扫
+  jobCache: new Map(),
+  // 条件筛选：expression 为空表示未筛选
+  screen: { expression: '', symbols: null },
 };
 
 const el = (id) => document.getElementById(id);
@@ -50,11 +56,15 @@ function fmtNum(v, digits) {
   return v.toFixed(6);
 }
 
+function effectiveTimeframe() {
+  return state.chartTimeframe === 'auto' ? state.timeframe : state.chartTimeframe;
+}
+
 function fmtTime(ms) {
   const d = new Date(ms);
   const pad = (n) => String(n).padStart(2, '0');
   const date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  if (['1d', '1wk', '1mo', '1y'].includes(state.timeframe)) return date;
+  if (['1d', '1wk', '1mo', '1y'].includes(effectiveTimeframe())) return date;
   return `${date.slice(5)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
@@ -488,7 +498,9 @@ function renderTable(signals) {
   const tbody = el('signalTable').querySelector('tbody');
   const onlyActionable = el('onlyActionable').checked;
   const onlyEarly = el('onlyEarly').checked;
+  const screenSet = state.screen.symbols;
   const filtered = (signals || []).filter((s) => {
+    if (screenSet && !screenSet.has(s.symbol)) return false;
     if (onlyActionable && s.direction === 'none') return false;
     if (onlyEarly && !['base', 'breakout'].includes(s.phase)) return false;
     return true;
@@ -525,7 +537,9 @@ function renderTable(signals) {
   if (rows.length) {
     hint.classList.add('hidden');
   } else {
-    hint.textContent = state.job ? '没有符合条件的信号，试试降低最低分或换周期。' : '尚未扫描，点击「开始扫描」。';
+    if (screenSet) hint.textContent = '没有符合条件筛选的标的，试试放宽条件或清除筛选。';
+    else if (state.job) hint.textContent = '没有符合条件的信号，试试降低最低分或换周期。';
+    else hint.textContent = '尚未扫描，点击「开始扫描」。';
     hint.classList.remove('hidden');
   }
 
@@ -594,10 +608,11 @@ async function selectSignal(signal) {
 }
 
 async function loadCandles(symbol) {
+  const timeframe = effectiveTimeframe();
   el('chartTitle').textContent = `${symbol} 加载中…`;
-  el('chartMeta').textContent = state.timeframe;
+  el('chartMeta').textContent = timeframe;
   try {
-    const data = await api(`/api/candles?symbol=${encodeURIComponent(symbol)}&timeframe=${state.timeframe}&limit=260`);
+    const data = await api(`/api/candles?symbol=${encodeURIComponent(symbol)}&timeframe=${timeframe}&limit=260`);
     state.chartData = data;
     el('chartTitle').textContent = `${data.name} · ${data.symbol}`;
     const bars = data.bars || [];
@@ -640,7 +655,7 @@ function renderLegend(data) {
 
 /* ------------------------------ 扫描流程 ------------------------------ */
 
-function applyJob(job) {
+function applyJob(job, cachedAt) {
   state.job = job;
   const done = job.done || 0;
   const total = job.total || 0;
@@ -653,7 +668,12 @@ function applyJob(job) {
     done: `完成 ${done}/${total}`,
     error: '扫描失败',
   }[job.status] || job.status;
-  el('scanMeta').textContent = `${statusText} · ${job.timeframe}${job.elapsed ? ` · ${job.elapsed}s` : ''}`;
+  let meta = `${statusText} · ${job.timeframe}${job.elapsed ? ` · ${job.elapsed}s` : ''}`;
+  if (cachedAt) {
+    const time = new Date(cachedAt).toLocaleTimeString('zh-CN', { hour12: false }).slice(0, 5);
+    meta += ` · 缓存结果 ${time}（点「开始扫描」更新）`;
+  }
+  el('scanMeta').textContent = meta;
 
   renderTable(job.signals || []);
   renderErrors(job.errors || []);
@@ -661,6 +681,17 @@ function applyJob(job) {
   const running = job.status === 'running';
   el('btnScan').disabled = running;
   el('btnRefresh').disabled = running;
+
+  if (job.status === 'done' && !cachedAt) {
+    state.jobCache.set(`${job.market}|${job.timeframe}`, { ...job, cachedAt: Date.now() });
+  }
+}
+
+function restoreCachedJob() {
+  const cached = state.jobCache.get(`${state.market}|${state.timeframe}`);
+  if (!cached) return false;
+  applyJob(cached, cached.cachedAt);
+  return true;
 }
 
 function stopPoll() {
@@ -679,7 +710,10 @@ function pollScan() {
       if (job.status !== 'running') {
         stopPoll();
         if (job.status === 'error') toast(job.message || '扫描失败');
-        else autoSelectFirst();
+        else {
+          autoSelectFirst();
+          if (state.screen.expression) runScreen();
+        }
       }
     } catch (err) { /* 网络抖动继续轮询 */ }
   }, 1200);
@@ -711,6 +745,7 @@ async function startScan(refresh) {
       pollScan();
     } else if (job.status === 'done') {
       autoSelectFirst();
+      if (state.screen.expression) runScreen();
     } else if (job.status === 'error') {
       toast(job.message || '扫描失败');
     }
@@ -719,6 +754,70 @@ async function startScan(refresh) {
     el('btnRefresh').disabled = false;
     toast(`扫描请求失败：${err.message}`);
   }
+}
+
+function onScopeChange() {
+  const previous = state.selected;
+  // 有缓存就直接展示，绝不因为换市场/周期而自动重扫
+  if (!restoreCachedJob()) startScan(false);
+  if (state.screen.expression) runScreen();
+  if (previous) {
+    state.selected = previous;
+    document.querySelectorAll('#signalTable tbody tr').forEach((tr) => {
+      tr.classList.toggle('active', tr.dataset.symbol === previous);
+    });
+    loadCandles(previous);
+  }
+}
+
+/* ------------------------------ 条件筛选 ------------------------------ */
+
+async function runScreen() {
+  const expression = el('screenExpr').value.trim();
+  if (!expression) {
+    clearScreen();
+    return;
+  }
+  if (!state.job || state.job.status !== 'done') {
+    toast('先等扫描完成再筛选');
+    return;
+  }
+  try {
+    const result = await api('/api/screener', {
+      method: 'POST',
+      body: JSON.stringify({ expression }),
+    });
+    state.screen = { expression, symbols: new Set(result.symbols) };
+    el('screenMeta').textContent = `命中 ${result.count} 条`;
+    renderTable(state.job.signals || []);
+  } catch (err) {
+    toast(`筛选失败：${err.message}`);
+  }
+}
+
+function clearScreen() {
+  state.screen = { expression: '', symbols: null };
+  el('screenExpr').value = '';
+  el('screenMeta').textContent = '';
+  renderTable((state.job && state.job.signals) || []);
+}
+
+async function openFields() {
+  const dialog = el('fieldsDialog');
+  if (!dialog.dataset.loaded) {
+    try {
+      const { fields } = await api('/api/fields');
+      const tbody = el('fieldsTable').querySelector('tbody');
+      tbody.innerHTML = fields
+        .map((f) => `<tr><td><code>${f.name}</code></td><td>${f.desc}</td></tr>`)
+        .join('');
+      dialog.dataset.loaded = '1';
+    } catch (err) {
+      toast(`字段说明加载失败：${err.message}`);
+      return;
+    }
+  }
+  dialog.showModal();
 }
 
 /* ------------------------------ 账本 ------------------------------ */
@@ -797,13 +896,20 @@ async function init() {
       marketSelect.appendChild(option);
     });
     const tfSelect = el('timeframe');
+    const chartTf = el('chartTimeframe');
     meta.timeframes.forEach((tf) => {
-      const option = document.createElement('option');
-      option.value = tf.key;
-      option.textContent = tf.label;
-      if (tf.key === meta.default_timeframe) option.selected = true;
-      tfSelect.appendChild(option);
+      const scanOption = document.createElement('option');
+      scanOption.value = tf.key;
+      scanOption.textContent = tf.label;
+      if (tf.key === meta.default_timeframe) scanOption.selected = true;
+      tfSelect.appendChild(scanOption);
+
+      const chartOption = document.createElement('option');
+      chartOption.value = tf.key;
+      chartOption.textContent = tf.label;
+      chartTf.appendChild(chartOption);
     });
+    chartTf.value = 'auto';
     el('minScore').value = Math.round(meta.default_min_score);
   } catch (err) {
     toast(`加载配置失败：${err.message}`);
@@ -811,13 +917,15 @@ async function init() {
 
   el('market').addEventListener('change', (e) => {
     state.market = e.target.value;
-    state.selected = null;
-    startScan(false);
+    onScopeChange();
   });
   el('timeframe').addEventListener('change', (e) => {
     state.timeframe = e.target.value;
-    state.selected = null;
-    startScan(false);
+    onScopeChange();
+  });
+  el('chartTimeframe').addEventListener('change', (e) => {
+    state.chartTimeframe = e.target.value;
+    if (state.selected) loadCandles(state.selected);
   });
   el('chartType').value = state.chartType;
   el('chartType').addEventListener('change', (e) => {
@@ -827,6 +935,21 @@ async function init() {
   });
   el('onlyActionable').addEventListener('change', () => renderTable((state.job && state.job.signals) || []));
   el('onlyEarly').addEventListener('change', () => renderTable((state.job && state.job.signals) || []));
+
+  // 条件筛选
+  el('btnScreen').addEventListener('click', runScreen);
+  el('btnScreenClear').addEventListener('click', clearScreen);
+  el('screenExpr').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') runScreen();
+  });
+  el('screenPreset').addEventListener('change', (e) => {
+    if (!e.target.value) return;
+    el('screenExpr').value = e.target.value;
+    runScreen();
+    e.target.value = '';
+  });
+  el('btnFields').addEventListener('click', openFields);
+  el('btnCloseFields').addEventListener('click', () => el('fieldsDialog').close());
 
   // 表头点击：降序 -> 升序 -> 还原
   document.querySelectorAll('#signalTable thead th[data-key]').forEach((th) => {
