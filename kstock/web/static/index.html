@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>KStock 看盘 · 跨资产波段扫描</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">K</span>
+      <div>
+        <h1>KStock 扫描看盘</h1>
+        <p>美股 / 商品期货 / 外汇 / 加密 · 规则化打分与波段信号</p>
+      </div>
+    </div>
+    <div class="health"><span id="healthDot" class="dot"></span><span id="healthText">连接中…</span></div>
+  </header>
+
+  <section class="toolbar">
+    <label>市场
+      <select id="market"><option value="all">全部市场</option></select>
+    </label>
+    <label>周期
+      <select id="timeframe"></select>
+    </label>
+    <label>最低分
+      <input id="minScore" type="number" value="60" min="0" max="100" step="1" />
+    </label>
+    <label class="check"><input type="checkbox" id="onlyActionable" /> 只看可交易</label>
+    <button id="btnScan" class="primary">开始扫描</button>
+    <button id="btnRefresh">强制刷新行情</button>
+    <button id="btnSave">写入账本</button>
+    <button id="btnJournal">信号账本</button>
+    <div class="progress-wrap"><div id="progressBar"></div></div>
+    <span id="scanMeta" class="muted"></span>
+  </section>
+
+  <main>
+    <section class="panel table-panel">
+      <div class="panel-head">
+        <h2>扫描结果</h2>
+        <span id="tableMeta" class="muted">—</span>
+      </div>
+      <div class="table-wrap">
+        <table id="signalTable">
+          <thead>
+            <tr>
+              <th>标的</th><th>名称</th><th>市场</th><th>方向</th>
+              <th class="num">分数</th><th>状态</th>
+              <th class="num">价格</th><th class="num">止损</th><th class="num">止盈</th><th class="num">RR</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+        <p id="emptyHint" class="empty">尚未扫描，点击「开始扫描」。</p>
+      </div>
+      <div id="errors" class="errors"></div>
+    </section>
+
+    <section class="panel chart-panel">
+      <div class="panel-head">
+        <h2 id="chartTitle">K 线</h2>
+        <span id="chartMeta" class="muted">从左侧选择标的</span>
+      </div>
+      <div id="signalCard" class="signal-card hidden"></div>
+      <div class="chart-box" id="chartBox">
+        <canvas id="chart"></canvas>
+        <div id="tooltip" class="tooltip hidden"></div>
+        <div id="chartHint" class="chart-hint">← 点击左侧任意标的查看 K 线、均线与止损止盈</div>
+      </div>
+      <div id="legend" class="legend"></div>
+    </section>
+  </main>
+
+  <aside id="drawer" class="drawer hidden">
+    <div class="drawer-head">
+      <h2>信号账本</h2>
+      <button id="btnCloseDrawer" class="ghost">关闭</button>
+    </div>
+    <div class="drawer-tools">
+      <label>日期 <select id="journalDate"></select></label>
+      <span id="journalMeta" class="muted"></span>
+    </div>
+    <div class="table-wrap">
+      <table id="journalTable">
+        <thead>
+          <tr><th>标的</th><th>方向</th><th class="num">分数</th><th class="num">价格</th><th class="num">止损</th><th class="num">止盈</th><th>时间</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <p id="journalEmpty" class="empty">账本为空。</p>
+    </div>
+  </aside>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

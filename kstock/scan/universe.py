@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Callable
 
 from ..adapters import get_adapter
 from ..config import load_config, scan_params, score_weights
@@ -49,26 +49,38 @@ def scan_symbol(
     return build_signal(instrument, features, regime_result, params, weights, timeframe)
 
 
+# 进度回调：(已完成数, 总数, 当前标的, 该标的的信号或 None)
+ProgressCallback = Callable[[int, int, Instrument, Signal | None], None]
+
+
 def scan_market(
     market: str = "all",
     timeframe: str | None = None,
     config: dict[str, Any] | None = None,
+    on_progress: ProgressCallback | None = None,
 ) -> ScanReport:
-    """按市场分组批量扫描。"""
+    """按市场分组批量扫描；on_progress 用于界面展示实时进度。"""
     cfg = config or load_config()
     params = scan_params(cfg)
     weights = score_weights(cfg)
     tf = timeframe or str(params["timeframe"])
 
+    instruments = load_instruments(cfg, market)
+    total = len(instruments)
+
     report = ScanReport(timeframe=tf)
     interval = float(params.get("request_interval", 0.0))
-    for index, instrument in enumerate(load_instruments(cfg, market)):
+    for index, instrument in enumerate(instruments):
         if index and interval > 0:
             time.sleep(interval)  # 主动降速，避免行情源限流
+        signal: Signal | None = None
         try:
-            report.signals.append(scan_symbol(instrument, tf, params, weights))
+            signal = scan_symbol(instrument, tf, params, weights)
+            report.signals.append(signal)
         except DataUnavailable as exc:
             report.errors.append({"symbol": instrument.symbol, "error": str(exc)})
         except Exception as exc:  # 兜底：任何单标的异常都不能中断全市场扫描
             report.errors.append({"symbol": instrument.symbol, "error": f"未预期错误: {exc}"})
+        if on_progress is not None:
+            on_progress(index + 1, total, instrument, signal)
     return report

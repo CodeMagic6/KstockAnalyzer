@@ -1,0 +1,237 @@
+"""看盘 Web 服务：REST 接口 + 静态前端。
+
+接口统一挂在 /api 下，前端是零依赖原生页面（K 线为 canvas 自绘），
+所以即使外网 CDN 不可达，界面和图表依然完整可用。
+"""
+
+from __future__ import annotations
+
+import math
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from ..adapters import get_adapter
+from ..config import load_config, scan_params, score_weights
+from ..core.catalog import available_markets, load_instruments
+from ..core.models import DataUnavailable, Instrument, Signal
+from ..journal import append_signals, read_signals
+from ..scan import build_signal, classify, compute_features
+from ..scan.factors import donchian, ema
+from .cache import TTLCache
+from .jobs import ScanJobManager
+
+VERSION = "0.2.0"
+TIMEFRAMES = ["1d", "4h", "1h", "30m", "15m"]
+MARKET_LABEL = {"us": "美股", "futures": "商品期货", "forex": "外汇", "crypto": "加密"}
+JOURNAL_DIR = Path(__file__).resolve().parents[2] / "journal"
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+MAX_CHART_BARS = 800
+
+
+class ScanRequest(BaseModel):
+    market: str = "all"
+    timeframe: str = "1d"
+    min_score: float | None = None
+    refresh: bool = False
+
+
+def _clean(value: Any) -> Any:
+    """把 NaN/inf 转成 None，避免前端 JSON.parse 失败。"""
+    if value is None:
+        return None
+    number = float(value)
+    if math.isnan(number) or math.isinf(number):
+        return None
+    return round(number, 6)
+
+
+def _series(values: pd.Series) -> list[float | None]:
+    return [_clean(v) for v in values.tolist()]
+
+
+def create_app(config_path: str | None = None) -> FastAPI:
+    config = load_config(config_path)
+    params = scan_params(config)
+    weights = score_weights(config)
+    candles = TTLCache(ttl_seconds=90.0)
+    jobs = ScanJobManager(ttl_seconds=300.0)
+
+    index: dict[str, Instrument] = {}
+    for market in available_markets():
+        for instrument in load_instruments(config, market):
+            index.setdefault(instrument.symbol, instrument)
+
+    app = FastAPI(title="KStock 看盘 API", version=VERSION)
+
+    @app.middleware("http")
+    async def no_store(request, call_next):  # noqa: ANN001 - 中间件签名固定
+        response = await call_next(request)
+        if request.url.path.startswith("/api"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.get("/api/health")
+    def health() -> dict[str, Any]:
+        return {
+            "status": "ok",
+            "version": VERSION,
+            "instruments": len(index),
+            "timeframe": str(params["timeframe"]),
+            "min_score": float(params["min_score"]),
+            "build": "规则化扫描 · 无 LLM 参与打分",
+        }
+
+    @app.get("/api/markets")
+    def markets() -> dict[str, Any]:
+        groups: list[dict[str, Any]] = []
+        for market in available_markets():
+            instruments = load_instruments(config, market)
+            groups.append(
+                {
+                    "key": market,
+                    "label": MARKET_LABEL.get(market, market),
+                    "count": len(instruments),
+                    "instruments": [i.to_dict() for i in instruments],
+                }
+            )
+        return {
+            "markets": groups,
+            "timeframes": TIMEFRAMES,
+            "default_timeframe": str(params["timeframe"]),
+            "default_min_score": float(params["min_score"]),
+        }
+
+    @app.post("/api/scan")
+    def start_scan(body: ScanRequest) -> dict[str, Any]:
+        return jobs.start(
+            market=body.market,
+            timeframe=body.timeframe,
+            min_score=body.min_score,
+            refresh=body.refresh,
+            config=config,
+        )
+
+    @app.get("/api/scan/status")
+    def scan_status() -> dict[str, Any]:
+        return jobs.status()
+
+    @app.post("/api/journal/save")
+    def journal_save() -> dict[str, Any]:
+        job = jobs.last_done()
+        if job is None:
+            raise HTTPException(status_code=409, detail="还没有完成的扫描，先扫描一次")
+        actionable = [s for s in job.signals if s["direction"] != "none"]
+        if not actionable:
+            return {"saved": 0, "path": None, "message": "本次扫描没有可交易信号"}
+        path = append_signals([Signal(**s) for s in actionable])
+        return {
+            "saved": len(actionable),
+            "path": str(path) if path else None,
+            "message": f"已写入 {len(actionable)} 条信号",
+        }
+
+    @app.get("/api/candles")
+    def candle_series(
+        symbol: str = Query(..., description="标的代码，如 AAPL / GC=F / BTC/USDT"),
+        timeframe: str = Query("1d"),
+        limit: int = Query(260, ge=60, le=MAX_CHART_BARS),
+    ) -> dict[str, Any]:
+        instrument = index.get(symbol)
+        if instrument is None:
+            raise HTTPException(status_code=404, detail=f"标的未在配置的标的池中: {symbol}")
+        if timeframe not in TIMEFRAMES:
+            raise HTTPException(status_code=400, detail=f"不支持的周期: {timeframe}")
+
+        # 缓存整段行情（而不是截断后的），这样换 limit 不用重新拉数据
+        full = candles.get_or_set(
+            ("candles", instrument.symbol, timeframe),
+            lambda: get_adapter(instrument).fetch_ohlcv(
+                instrument, timeframe, int(params["lookback"])
+            ),
+        )
+
+        df = full.tail(limit)
+        upper_full, lower_full = donchian(full, int(params["donchian_window"]))
+        ema_fast = ema(full["close"], int(params["ema_fast"]))
+        ema_slow = ema(full["close"], int(params["ema_slow"]))
+        ema_trend = ema(full["close"], int(params["ema_trend"]))
+
+        signal: dict[str, Any] | None = None
+        warning = ""
+        try:
+            # 指标算在完整历史上，前端只截取显示区间，避免 EMA200 因显示区间过短算不出来
+            features = compute_features(full, params)
+            regime = classify(features, params)
+            signal = build_signal(instrument, features, regime, params, weights, timeframe).to_dict()
+        except DataUnavailable as exc:
+            warning = str(exc)
+
+        return {
+            "symbol": instrument.symbol,
+            "name": instrument.name,
+            "asset_class": instrument.asset_class.value,
+            "source": instrument.source,
+            "timeframe": timeframe,
+            "bars": [
+                {
+                    "t": int(ts.value // 1_000_000),
+                    "o": _clean(row.open),
+                    "h": _clean(row.high),
+                    "l": _clean(row.low),
+                    "c": _clean(row.close),
+                    "v": _clean(row.volume),
+                }
+                for ts, row in df.iterrows()
+            ],
+            "indicators": {
+                f"ema{int(params['ema_fast'])}": _series(ema_fast.tail(limit)),
+                f"ema{int(params['ema_slow'])}": _series(ema_slow.tail(limit)),
+                f"ema{int(params['ema_trend'])}": _series(ema_trend.tail(limit)),
+                "donchian_upper": _series(upper_full.tail(limit)),
+                "donchian_lower": _series(lower_full.tail(limit)),
+            },
+            "signal": signal,
+            "warning": warning,
+        }
+
+    @app.get("/api/journal/dates")
+    def journal_dates() -> dict[str, Any]:
+        if not JOURNAL_DIR.exists():
+            return {"dates": []}
+        dates = sorted(
+            (p.stem.replace("signals-", "") for p in JOURNAL_DIR.glob("signals-*.jsonl")),
+            reverse=True,
+        )
+        return {"dates": dates}
+
+    @app.get("/api/journal")
+    def journal_records(date: str | None = None) -> dict[str, Any]:
+        if not JOURNAL_DIR.exists():
+            return {"records": [], "date": date}
+        if date:
+            path = JOURNAL_DIR / f"signals-{date}.jsonl"
+        else:
+            files = sorted(JOURNAL_DIR.glob("signals-*.jsonl"), reverse=True)
+            if not files:
+                return {"records": [], "date": None}
+            path = files[0]
+        if not path.exists():
+            raise HTTPException(status_code=404, detail=f"账本文件不存在: {path.name}")
+        return {"records": read_signals(path), "date": path.stem.replace("signals-", "")}
+
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+    @app.get("/")
+    def home() -> FileResponse:
+        return FileResponse(STATIC_DIR / "index.html")
+
+    return app
+
+
+app = create_app()

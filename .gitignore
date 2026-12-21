@@ -6,4 +6,5 @@ __pycache__/
 .idea/
 .vscode/
 journal/out/
+journal/*.jsonl
 cache/

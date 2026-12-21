@@ -1,0 +1,746 @@
+/* KStock 看盘前端：无第三方依赖，K 线为 canvas 自绘。 */
+
+const MARKET_LABEL = { us: '美股', futures: '期货', forex: '外汇', crypto: '加密' };
+const DIR_LABEL = { long: '做多', short: '做空', none: '观望' };
+const REGIME_LABEL = { trend_up: '上升趋势', trend_down: '下降趋势', range: '震荡', high_vol: '高波动' };
+const DIR_COLOR = { long: '#26a69a', short: '#ef5350', none: '#7c8798' };
+
+const state = {
+  meta: null,
+  market: 'all',
+  timeframe: '1d',
+  job: null,
+  timer: null,
+  selected: null,
+  chartData: null,
+};
+
+const el = (id) => document.getElementById(id);
+
+async function api(path, options = {}) {
+  const res = await fetch(path, {
+    headers: { 'Content-Type': 'application/json' },
+    ...options,
+  });
+  if (!res.ok) {
+    let detail = `${res.status} ${res.statusText}`;
+    try {
+      const body = await res.json();
+      detail = body.detail || detail;
+    } catch (e) { /* 非 JSON 响应 */ }
+    throw new Error(detail);
+  }
+  return res.json();
+}
+
+function fmtNum(v, digits) {
+  if (v === null || v === undefined || Number.isNaN(v)) return '—';
+  const abs = Math.abs(v);
+  if (digits !== undefined) return v.toFixed(digits);
+  if (abs >= 1000) return v.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (abs >= 1) return v.toFixed(2);
+  if (abs >= 0.01) return v.toFixed(4);
+  return v.toFixed(6);
+}
+
+function fmtTime(ms) {
+  const d = new Date(ms);
+  const pad = (n) => String(n).padStart(2, '0');
+  const date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  if (state.timeframe === '1d') return date;
+  return `${date.slice(5)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+let toastTimer = null;
+function toast(message) {
+  const box = el('toast');
+  box.textContent = message;
+  box.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => box.classList.add('hidden'), 2600);
+}
+
+/* ------------------------------ 图表 ------------------------------ */
+
+class KChart {
+  constructor(canvas, tooltip, hint) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.tooltip = tooltip;
+    this.hint = hint;
+    this.data = null;
+    this.bars = [];
+    this.view = { count: 140, offset: 0 };
+    this.hover = null;
+    this.drag = null;
+    this.geo = null;
+
+    this.resize = this.resize.bind(this);
+    new ResizeObserver(this.resize).observe(canvas.parentElement);
+    canvas.addEventListener('mousemove', (e) => this.onMove(e));
+    canvas.addEventListener('mouseleave', () => {
+      this.hover = null;
+      this.tooltip.classList.add('hidden');
+      this.draw();
+    });
+    canvas.addEventListener('mousedown', (e) => {
+      this.drag = { x: e.offsetX, offset: this.view.offset };
+      this.canvas.style.cursor = 'grabbing';
+    });
+    window.addEventListener('mouseup', () => {
+      this.drag = null;
+      this.canvas.style.cursor = 'crosshair';
+    });
+    canvas.addEventListener('wheel', (e) => this.onWheel(e), { passive: false });
+    canvas.addEventListener('dblclick', () => this.resetView());
+    window.addEventListener('resize', this.resize);
+    this.resize();
+  }
+
+  resetView() {
+    if (!this.bars.length) return;
+    this.view.count = Math.min(140, this.bars.length);
+    this.view.offset = 0;
+    this.draw();
+  }
+
+  setData(data) {
+    this.data = data;
+    this.bars = data.bars || [];
+    this.resetView();
+    this.hint.classList.toggle('hidden', this.bars.length > 0);
+  }
+
+  resize() {
+    const box = this.canvas.parentElement.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    this.w = Math.max(200, box.width);
+    this.h = Math.max(180, box.height);
+    this.canvas.width = Math.round(this.w * dpr);
+    this.canvas.height = Math.round(this.h * dpr);
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.draw();
+  }
+
+  onWheel(event) {
+    if (!this.bars.length) return;
+    event.preventDefault();
+    const factor = event.deltaY > 0 ? 1.12 : 1 / 1.12;
+    const max = Math.max(20, Math.min(this.bars.length, 700));
+    this.view.count = Math.min(max, Math.max(20, Math.round(this.view.count * factor)));
+    this.clampView();
+    this.draw();
+  }
+
+  clampView() {
+    const n = Math.min(this.view.count, this.bars.length);
+    this.view.offset = Math.min(Math.max(0, this.view.offset), Math.max(0, this.bars.length - n));
+  }
+
+  onMove(event) {
+    if (!this.bars.length || !this.geo) return;
+    const x = event.offsetX;
+    const y = event.offsetY;
+
+    if (this.drag) {
+      const shift = (this.drag.x - x) / this.geo.barW;
+      this.view.offset = Math.round(this.drag.offset + shift);
+      this.clampView();
+      this.draw();
+      return;
+    }
+
+    const { start, end, barW, plotW, volTop, priceH, padT } = this.geo;
+    if (x < 0 || x > plotW || y < padT - 4) {
+      this.hover = null;
+      this.tooltip.classList.add('hidden');
+      this.draw();
+      return;
+    }
+    let index = start + Math.floor(x / barW);
+    index = Math.min(end - 1, Math.max(start, index));
+    this.hover = { index, x, y };
+    this.showTooltip(index, x, y, volTop);
+    this.draw();
+  }
+
+  showTooltip(index, x, y, volTop) {
+    const bar = this.bars[index];
+    const prev = this.bars[index - 1];
+    const up = bar.c >= bar.o;
+    const change = prev ? ((bar.c - prev.c) / prev.c) * 100 : 0;
+    const color = bar.c >= bar.o ? 'up' : 'down';
+    const ind = this.data.indicators || {};
+    const rows = [`<div style="color:#7c8798">${fmtTime(bar.t)}</div>`];
+    rows.push(`<div class="${color}">开 ${fmtNum(bar.o)}　高 ${fmtNum(bar.h)}</div>`);
+    rows.push(`<div class="${color}">低 ${fmtNum(bar.l)}　收 ${fmtNum(bar.c)}</div>`);
+    rows.push(`<div class="${color}">涨跌 ${change >= 0 ? '+' : ''}${change.toFixed(2)}%　量 ${fmtNum(bar.v)}</div>`);
+    Object.entries(ind).forEach(([key, series]) => {
+      const value = series[index];
+      if (value !== null && value !== undefined) {
+        rows.push(`<div style="color:#7c8798">${key.toUpperCase()} ${fmtNum(value)}</div>`);
+      }
+    });
+    this.tooltip.innerHTML = rows.join('');
+    this.tooltip.classList.remove('hidden');
+    const boxW = this.tooltip.offsetWidth || 140;
+    const left = x + 16 + boxW > this.w ? x - boxW - 12 : x + 16;
+    this.tooltip.style.left = `${left}px`;
+    this.tooltip.style.top = `${Math.max(6, Math.min(y - 10, this.h - 140))}px`;
+  }
+
+  draw() {
+    const ctx = this.ctx;
+    const W = this.w;
+    const H = this.h;
+    ctx.clearRect(0, 0, W, H);
+    if (!this.bars.length) {
+      this.geo = null;
+      return;
+    }
+
+    const padR = 66;
+    const padT = 12;
+    const padB = 20;
+    const plotW = W - padR;
+    const totalH = H - padT - padB;
+    const volH = Math.max(36, totalH * 0.18);
+    const priceH = totalH - volH - 10;
+    const volTop = padT + priceH + 10;
+
+    const n = Math.min(this.view.count, this.bars.length);
+    this.clampView();
+    const end = this.bars.length - this.view.offset;
+    const start = Math.max(0, end - n);
+    const barW = plotW / Math.max(1, end - start);
+    const slice = this.bars.slice(start, end);
+
+    let low = Infinity;
+    let high = -Infinity;
+    let maxVol = 0;
+    slice.forEach((b) => {
+      low = Math.min(low, b.l);
+      high = Math.max(high, b.h);
+      maxVol = Math.max(maxVol, b.v || 0);
+    });
+
+    const ind = this.data.indicators || {};
+    const seriesKeys = Object.keys(ind);
+    seriesKeys.forEach((key) => {
+      const series = ind[key];
+      for (let i = start; i < end; i += 1) {
+        const value = series[i];
+        if (value === null || value === undefined) continue;
+        if (value < low) low = value;
+        if (value > high) high = value;
+      }
+    });
+
+    const signal = this.data.signal;
+    if (signal && signal.direction !== 'none') {
+      low = Math.min(low, signal.stop_loss);
+      high = Math.max(high, signal.take_profit);
+    }
+
+    const padding = (high - low) * 0.08 || Math.abs(high) * 0.01 || 1;
+    low -= padding;
+    high += padding;
+
+    const yPrice = (p) => padT + ((high - p) / (high - low)) * priceH;
+    const xOf = (i) => (i - start) * barW + barW / 2;
+    const yVol = (v) => volTop + volH - (maxVol > 0 ? (v / maxVol) * volH : 0);
+
+    this.geo = { start, end, barW, plotW, volTop, priceH, padT, low, high };
+
+    // 网格与价格轴
+    ctx.font = '10px "Microsoft YaHei", sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.strokeStyle = '#1b222d';
+    ctx.fillStyle = '#7c8798';
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= 4; i += 1) {
+      const price = low + ((high - low) * i) / 4;
+      const y = Math.round(yPrice(price)) + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(plotW, y);
+      ctx.stroke();
+      ctx.fillText(fmtNum(price), plotW + 8, y);
+    }
+
+    // 时间轴
+    const ticks = 5;
+    for (let i = 0; i <= ticks; i += 1) {
+      const index = Math.round(start + ((end - 1 - start) * i) / ticks);
+      const label = fmtTime(this.bars[index].t);
+      const x = xOf(index);
+      ctx.textAlign = 'center';
+      ctx.fillText(label, Math.min(plotW - 26, Math.max(26, x)), H - padB / 2);
+      ctx.textAlign = 'left';
+    }
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, padT, plotW, priceH);
+    ctx.clip();
+
+    // K 线
+    const bodyW = Math.max(1, barW * 0.66);
+    slice.forEach((b, offset) => {
+      const index = start + offset;
+      const up = b.c >= b.o;
+      const color = up ? '#26a69a' : '#ef5350';
+      const x = xOf(index);
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(x, yPrice(b.h));
+      ctx.lineTo(x, yPrice(b.l));
+      ctx.stroke();
+      const top = yPrice(Math.max(b.o, b.c));
+      const bottom = yPrice(Math.min(b.o, b.c));
+      ctx.fillRect(x - bodyW / 2, top, bodyW, Math.max(1, bottom - top));
+    });
+
+    // 指标线
+    const style = {
+      donchian_upper: { color: '#5b6b80', width: 1, dash: [4, 3] },
+      donchian_lower: { color: '#5b6b80', width: 1, dash: [4, 3] },
+    };
+    const palette = ['#f6c343', '#4f9dff', '#b07cff'];
+    let emaIndex = 0;
+    seriesKeys.forEach((key) => {
+      let config = style[key];
+      if (!config) {
+        config = { color: palette[emaIndex % palette.length], width: 1.2, dash: [] };
+        if (key.startsWith('ema')) emaIndex += 1;
+      }
+      ctx.strokeStyle = config.color;
+      ctx.lineWidth = config.width;
+      ctx.setLineDash(config.dash || []);
+      ctx.beginPath();
+      let started = false;
+      for (let i = start; i < end; i += 1) {
+        const value = ind[key][i];
+        if (value === null || value === undefined) {
+          started = false;
+          continue;
+        }
+        const x = xOf(i);
+        const y = yPrice(value);
+        if (!started) {
+          ctx.moveTo(x, y);
+          started = true;
+        } else {
+          ctx.lineTo(x, y);
+        }
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+    });
+
+    // 止损 / 止盈 / 现价
+    if (signal && signal.direction !== 'none') {
+      const lines = [
+        { price: signal.take_profit, color: '#26a69a', label: `止盈 ${fmtNum(signal.take_profit)}` },
+        { price: signal.stop_loss, color: '#ef5350', label: `止损 ${fmtNum(signal.stop_loss)}` },
+        { price: signal.price, color: '#c9d1d9', label: `现价 ${fmtNum(signal.price)}` },
+      ];
+      lines.forEach((line) => {
+        const y = yPrice(line.price);
+        if (y < padT || y > padT + priceH) return;
+        ctx.strokeStyle = line.color;
+        ctx.globalAlpha = 0.75;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(plotW, y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = line.color;
+        ctx.fillText(line.label, 4, y - 7);
+      });
+    }
+
+    // 成交量
+    slice.forEach((b, offset) => {
+      const index = start + offset;
+      const x = xOf(index);
+      ctx.fillStyle = b.c >= b.o ? 'rgba(38,166,154,.45)' : 'rgba(239,83,80,.45)';
+      const y = yVol(b.v || 0);
+      ctx.fillRect(x - bodyW / 2, y, bodyW, volTop + volH - y);
+    });
+    if (maxVol <= 0) {
+      ctx.fillStyle = '#4a5566';
+      ctx.fillText('该标的无成交量数据（外汇/指数常见）', 6, volTop + volH / 2);
+    }    ctx.restore();
+
+    // 成交量区上边界
+    ctx.strokeStyle = '#1b222d';
+    ctx.beginPath();
+    ctx.moveTo(0, volTop - 0.5);
+    ctx.lineTo(plotW, volTop - 0.5);
+    ctx.stroke();
+
+    // 十字光标
+    if (this.hover) {
+      const x = xOf(this.hover.index);
+      const y = Math.min(this.hover.y, H - padB);
+      ctx.strokeStyle = 'rgba(120,140,165,.55)';
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(x, padT);
+      ctx.lineTo(x, volTop + volH);
+      ctx.moveTo(0, y);
+      ctx.lineTo(plotW, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+}
+
+/* ------------------------------ 列表渲染 ------------------------------ */
+
+function directionTag(direction) {
+  return `<span class="tag ${direction}">${DIR_LABEL[direction] || direction}</span>`;
+}
+
+function renderTable(signals) {
+  const tbody = el('signalTable').querySelector('tbody');
+  const onlyActionable = el('onlyActionable').checked;
+  const rows = (signals || []).filter((s) => !onlyActionable || s.direction !== 'none');
+  tbody.innerHTML = '';
+
+  rows.forEach((s) => {
+    const tr = document.createElement('tr');
+    if (state.selected === s.symbol) tr.classList.add('active');
+    tr.dataset.symbol = s.symbol;
+    const color = DIR_COLOR[s.direction] || '#7c8798';
+    tr.innerHTML = `
+      <td><strong>${s.symbol}</strong></td>
+      <td>${s.name}</td>
+      <td class="muted">${MARKET_LABEL[s.asset_class] || s.asset_class}</td>
+      <td>${directionTag(s.direction)}</td>
+      <td class="num"><span class="score-bar"><i style="width:${Math.max(2, s.score * 0.28)}px;background:${color}"></i>${s.score.toFixed(1)}</span></td>
+      <td class="regime">${REGIME_LABEL[s.regime] || s.regime}</td>
+      <td class="num">${fmtNum(s.price)}</td>
+      <td class="num" style="color:#ef5350">${s.direction === 'none' ? '—' : fmtNum(s.stop_loss)}</td>
+      <td class="num" style="color:#26a69a">${s.direction === 'none' ? '—' : fmtNum(s.take_profit)}</td>
+      <td class="num">${s.direction === 'none' ? '—' : s.risk_reward.toFixed(2)}</td>
+    `;
+    tr.addEventListener('click', () => selectSignal(s));
+    tbody.appendChild(tr);
+  });
+
+  const hint = el('emptyHint');
+  if (rows.length) {
+    hint.classList.add('hidden');
+  } else {
+    hint.textContent = state.job ? '没有符合条件的信号，试试降低最低分或换周期。' : '尚未扫描，点击「开始扫描」。';
+    hint.classList.remove('hidden');
+  }
+
+  const actionable = (signals || []).filter((s) => s.direction !== 'none').length;
+  el('tableMeta').textContent = state.job
+    ? `共 ${signals.length} 条 · 可交易 ${actionable} · ${state.job.timeframe}`
+    : '—';
+}
+
+function renderErrors(errors) {
+  const box = el('errors');
+  box.innerHTML = '';
+  (errors || []).forEach((e) => {
+    const div = document.createElement('div');
+    div.textContent = `! ${e.symbol}: ${e.error}`;
+    box.appendChild(div);
+  });
+}
+
+function renderSignalCard(data) {
+  const card = el('signalCard');
+  const s = data.signal;
+  if (!s) {
+    card.classList.add('hidden');
+    card.innerHTML = '';
+    return;
+  }
+  const color = DIR_COLOR[s.direction] || '#7c8798';
+  const reasons = (s.reasons || []).map((r) => `<li>${r}</li>`).join('');
+  card.innerHTML = `
+    <div class="sc-top">
+      <span class="sc-title">${data.name} ${data.symbol}</span>
+      ${directionTag(s.direction)}
+      <span class="sc-score" style="color:${color}">${s.score.toFixed(1)}</span>
+      <span class="regime">${REGIME_LABEL[s.regime] || s.regime} · ADX ${s.adx.toFixed(1)} · ATR ${(s.atr_pct * 100).toFixed(2)}%</span>
+      <span class="muted">${MARKET_LABEL[data.asset_class] || data.asset_class} · ${data.timeframe} · ${data.source}</span>
+    </div>
+    <div class="sc-grid">
+      <span>现价 <b>${fmtNum(s.price)}</b></span>
+      <span>止损 <b style="color:#ef5350">${s.direction === 'none' ? '—' : fmtNum(s.stop_loss)}</b></span>
+      <span>止盈 <b style="color:#26a69a">${s.direction === 'none' ? '—' : fmtNum(s.take_profit)}</b></span>
+      <span>盈亏比 <b>${s.direction === 'none' ? '—' : s.risk_reward.toFixed(2)}</b></span>
+      <span>RSI <b>${s.rsi.toFixed(1)}</b></span>
+      <span>量比 <b>${s.volume_ratio.toFixed(2)}</b></span>
+    </div>
+    <ul class="sc-reasons">${reasons}</ul>
+    ${data.warning ? `<div class="sc-warn">${data.warning}</div>` : ''}
+  `;
+  card.classList.remove('hidden');
+}
+
+/* ------------------------------ 数据加载 ------------------------------ */
+
+async function selectSignal(signal) {
+  state.selected = signal.symbol;
+  document.querySelectorAll('#signalTable tbody tr').forEach((tr) => {
+    tr.classList.toggle('active', tr.dataset.symbol === signal.symbol);
+  });
+  await loadCandles(signal.symbol);
+}
+
+async function loadCandles(symbol) {
+  el('chartTitle').textContent = `${symbol} 加载中…`;
+  el('chartMeta').textContent = state.timeframe;
+  try {
+    const data = await api(`/api/candles?symbol=${encodeURIComponent(symbol)}&timeframe=${state.timeframe}&limit=260`);
+    state.chartData = data;
+    el('chartTitle').textContent = `${data.name} · ${data.symbol}`;
+    const bars = data.bars || [];
+    const last = bars[bars.length - 1];
+    const prev = bars[bars.length - 2];
+    if (last && prev) {
+      const change = ((last.c - prev.c) / prev.c) * 100;
+      const color = change >= 0 ? '#26a69a' : '#ef5350';
+      el('chartMeta').innerHTML = `<span style="color:${color}">${fmtNum(last.c)}　${change >= 0 ? '+' : ''}${change.toFixed(2)}%</span>　${data.timeframe}`;
+    } else {
+      el('chartMeta').textContent = data.timeframe;
+    }
+    renderSignalCard(data);
+    chart.setData(data);
+    renderLegend(data);
+  } catch (err) {
+    el('chartTitle').textContent = symbol;
+    el('chartMeta').textContent = '加载失败';
+    toast(`K 线加载失败：${err.message}`);
+  }
+}
+
+function renderLegend(data) {
+  const ind = data.indicators || {};
+  const palette = ['#f6c343', '#4f9dff', '#b07cff'];
+  let emaIndex = 0;
+  const parts = [];
+  Object.keys(ind).forEach((key) => {
+    if (key.startsWith('donchian')) {
+      parts.push(`<span style="color:#5b6b80">唐奇安通道</span>`);
+    } else {
+      parts.push(`<span style="color:${palette[emaIndex % palette.length]}">${key.toUpperCase()}</span>`);
+      emaIndex += 1;
+    }
+  });
+  parts.push('<span style="color:#c9d1d9">现价 / 止损 / 止盈</span>');
+  parts.push('<span style="color:#7c8798">滚轮缩放 · 拖动平移 · 双击复位</span>');
+  el('legend').innerHTML = [...new Set(parts)].join('');
+}
+
+/* ------------------------------ 扫描流程 ------------------------------ */
+
+function applyJob(job) {
+  state.job = job;
+  const done = job.done || 0;
+  const total = job.total || 0;
+  const percent = total > 0 ? Math.round((done / total) * 100) : 0;
+  el('progressBar').style.width = `${percent}%`;
+
+  const statusText = {
+    idle: '尚未扫描',
+    running: `扫描中 ${done}/${total}`,
+    done: `完成 ${done}/${total}`,
+    error: '扫描失败',
+  }[job.status] || job.status;
+  el('scanMeta').textContent = `${statusText} · ${job.timeframe}${job.elapsed ? ` · ${job.elapsed}s` : ''}`;
+
+  renderTable(job.signals || []);
+  renderErrors(job.errors || []);
+
+  const running = job.status === 'running';
+  el('btnScan').disabled = running;
+  el('btnRefresh').disabled = running;
+}
+
+function stopPoll() {
+  if (state.timer) {
+    clearInterval(state.timer);
+    state.timer = null;
+  }
+}
+
+function pollScan() {
+  stopPoll();
+  state.timer = setInterval(async () => {
+    try {
+      const job = await api('/api/scan/status');
+      applyJob(job);
+      if (job.status !== 'running') {
+        stopPoll();
+        if (job.status === 'error') toast(job.message || '扫描失败');
+        else autoSelectFirst();
+      }
+    } catch (err) { /* 网络抖动继续轮询 */ }
+  }, 1200);
+}
+
+function autoSelectFirst() {
+  if (state.selected) return;
+  const first = document.querySelector('#signalTable tbody tr');
+  if (!first) return;
+  const signal = (state.job.signals || []).find((s) => s.symbol === first.dataset.symbol);
+  if (signal) selectSignal(signal);
+}
+
+async function startScan(refresh) {
+  el('btnScan').disabled = true;
+  el('btnRefresh').disabled = true;
+  try {
+    const job = await api('/api/scan', {
+      method: 'POST',
+      body: JSON.stringify({
+        market: state.market,
+        timeframe: state.timeframe,
+        min_score: parseFloat(el('minScore').value) || null,
+        refresh,
+      }),
+    });
+    applyJob(job);
+    if (job.status === 'running') {
+      pollScan();
+    } else if (job.status === 'done') {
+      autoSelectFirst();
+    } else if (job.status === 'error') {
+      toast(job.message || '扫描失败');
+    }
+  } catch (err) {
+    el('btnScan').disabled = false;
+    el('btnRefresh').disabled = false;
+    toast(`扫描请求失败：${err.message}`);
+  }
+}
+
+/* ------------------------------ 账本 ------------------------------ */
+
+async function openJournal() {
+  el('drawer').classList.remove('hidden');
+  try {
+    const { dates } = await api('/api/journal/dates');
+    const select = el('journalDate');
+    select.innerHTML = dates.map((d) => `<option value="${d}">${d}</option>`).join('');
+    if (!dates.length) {
+      renderJournal([]);
+      el('journalMeta').textContent = '还没有账本记录';
+      return;
+    }
+    await loadJournal(dates[0]);
+  } catch (err) {
+    toast(`账本读取失败：${err.message}`);
+  }
+}
+
+async function loadJournal(date) {
+  try {
+    const data = await api(`/api/journal?date=${encodeURIComponent(date)}`);
+    renderJournal(data.records || []);
+    el('journalMeta').textContent = `${data.date} · ${data.records.length} 条`;
+  } catch (err) {
+    toast(`账本读取失败：${err.message}`);
+  }
+}
+
+function renderJournal(records) {
+  const tbody = el('journalTable').querySelector('tbody');
+  tbody.innerHTML = '';
+  records.forEach((r) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><strong>${r.symbol}</strong> <span class="muted">${r.name || ''}</span></td>
+      <td>${directionTag(r.direction)}</td>
+      <td class="num">${Number(r.score).toFixed(1)}</td>
+      <td class="num">${fmtNum(r.price)}</td>
+      <td class="num" style="color:#ef5350">${fmtNum(r.stop_loss)}</td>
+      <td class="num" style="color:#26a69a">${fmtNum(r.take_profit)}</td>
+      <td class="muted">${(r.created_at || '').replace('T', ' ').slice(0, 16)}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+  el('journalEmpty').classList.toggle('hidden', records.length > 0);
+}
+
+/* ------------------------------ 初始化 ------------------------------ */
+
+let chart = null;
+
+async function init() {
+  chart = new KChart(el('chart'), el('tooltip'), el('chartHint'));
+
+  try {
+    const health = await api('/api/health');
+    el('healthDot').classList.add('ok');
+    el('healthText').textContent = `在线 · v${health.version} · ${health.instruments} 个标的`;
+  } catch (err) {
+    el('healthDot').classList.add('bad');
+    el('healthText').textContent = '接口不可用';
+  }
+
+  try {
+    const meta = await api('/api/markets');
+    state.meta = meta;
+    state.timeframe = meta.default_timeframe;
+    const marketSelect = el('market');
+    meta.markets.forEach((m) => {
+      const option = document.createElement('option');
+      option.value = m.key;
+      option.textContent = `${m.label}（${m.count}）`;
+      marketSelect.appendChild(option);
+    });
+    const tfSelect = el('timeframe');
+    meta.timeframes.forEach((tf) => {
+      const option = document.createElement('option');
+      option.value = tf;
+      option.textContent = tf;
+      if (tf === meta.default_timeframe) option.selected = true;
+      tfSelect.appendChild(option);
+    });
+    el('minScore').value = Math.round(meta.default_min_score);
+  } catch (err) {
+    toast(`加载配置失败：${err.message}`);
+  }
+
+  el('market').addEventListener('change', (e) => {
+    state.market = e.target.value;
+    state.selected = null;
+    startScan(false);
+  });
+  el('timeframe').addEventListener('change', (e) => {
+    state.timeframe = e.target.value;
+    state.selected = null;
+    startScan(false);
+  });
+  el('onlyActionable').addEventListener('change', () => renderTable((state.job && state.job.signals) || []));
+  el('btnScan').addEventListener('click', () => startScan(false));
+  el('btnRefresh').addEventListener('click', () => startScan(true));
+  el('btnSave').addEventListener('click', async () => {
+    try {
+      const result = await api('/api/journal/save', { method: 'POST' });
+      toast(result.message);
+    } catch (err) {
+      toast(`写入失败：${err.message}`);
+    }
+  });
+  el('btnJournal').addEventListener('click', openJournal);
+  el('btnCloseDrawer').addEventListener('click', () => el('drawer').classList.add('hidden'));
+  el('journalDate').addEventListener('change', (e) => loadJournal(e.target.value));
+
+  startScan(false);
+}
+
+document.addEventListener('DOMContentLoaded', init);
