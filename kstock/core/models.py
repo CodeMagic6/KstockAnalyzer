@@ -126,11 +126,21 @@ class Signal:
     rsi: float
     volume_ratio: float
     reasons: list[str] = field(default_factory=list)
-    # 波段阶段：base(筑底) / breakout(突破初期) / trend(趋势中段) / extended(趋势末段) / none
+    # 波段阶段：base(箱体) / breakout(突破初期) / trend(趋势中段) / extended(趋势末段) / none
     phase: str = "none"
     phase_label: str = ""
     phase_score: float = 0.0
     phase_note: str = ""
+    # 筛选器可用的补充指标（写入信号，界面/条件筛选共用）
+    kdj_k: float = 50.0
+    kdj_d: float = 50.0
+    kdj_j: float = 50.0
+    chg_5: float = 0.0
+    chg_20: float = 0.0
+    dist_high52: float = 0.0
+    dist_low52: float = 0.0
+    high20_break: float = 0.0
+    low20_break: float = 0.0
     created_at: str = field(
         default_factory=lambda: datetime.now(timezone.utc).isoformat(timespec="seconds")
     )
@@ -153,6 +163,15 @@ class Signal:
             "rsi",
             "volume_ratio",
             "phase_score",
+            "kdj_k",
+            "kdj_d",
+            "kdj_j",
+            "chg_5",
+            "chg_20",
+            "dist_high52",
+            "dist_low52",
+            "high20_break",
+            "low20_break",
         ):
             data[key] = round(float(data[key]), 4)
         return data

@@ -52,17 +52,27 @@ def classify_phase(df: pd.DataFrame, features: Features, params: dict[str, Any])
     box_high: float | None = None
     box_low: float | None = None
     box_tight = False
+    box_flat = False
+    base_atr_mult = float(params.get("base_atr_mult", 12.0))
 
     # 箱体不含最新一根，避免当前 K 线把箱体自己顶大
     if len(df) >= window + recent + 1:
         box = df.iloc[-(window + 1) : -1]
         box_high = float(box["high"].max())
         box_low = float(box["low"].min())
-        box_height = (box_high - box_low) / close if close else 1.0
-        box_tight = box_height <= base_range_pct
+        span = box_high - box_low
+        box_height = span / close if close else 1.0
+        # 两条同时满足才算收敛：振幅占价格比例小，且振幅不超过 N 倍 ATR。
+        # 只用价格比例会让外汇这类低波动品种永远「像箱体」（4% 的波动其实已经很大）。
+        atr_ratio = span / atr_value if atr_value > 0 else float("inf")
+        box_tight = box_height <= base_range_pct and atr_ratio <= base_atr_mult
+        # 价格在箱体里横向走，而不是从箱顶单边跌到箱底
+        first_close = float(box["close"].iloc[0])
+        drift = abs(close - first_close) / span if span > 0 else 0.0
+        box_flat = drift <= 0.6
 
     contraction = _is_contracting(df, params)
-    extension = (close - features.ema_trend) / atr_value if atr_value > 0 else 0.0
+    extension = (close - features.ema_slow) / atr_value if atr_value > 0 else 0.0
 
     # 1) 刚刚突破箱体：波段起点
     if box_tight and box_high is not None and box_low is not None:
@@ -89,21 +99,26 @@ def classify_phase(df: pd.DataFrame, features: Features, params: dict[str, Any])
                 reasons=reasons,
             )
 
-        # 2) 箱体内收敛：筑底观察，方向未定
-        reasons = [
-            f"{window} 根内振幅 {(box_high - box_low) / close * 100:.1f}% 的收敛箱体"
-            f"（{box_low:.4f} ~ {box_high:.4f}）"
-        ]
-        if contraction:
-            reasons.append("ATR 收缩，波动压缩中")
-        if abs(extension) < 3:
-            reasons.append("价格贴近 EMA200，未大幅偏离")
-        return PhaseResult(
-            phase="base",
-            score=80.0 if contraction else 70.0,
-            note="箱体整理：上下沿未破，等放量突破再动手，不提前猜方向",
-            reasons=reasons,
-        )
+        # 2) 箱体内横向整理（不是单边走到箱底）：方向未定
+        if not box_flat:
+            # 箱体不横：说明是单边趋势刚走完一段，交给下面的趋势/末段判定
+            pass
+        else:
+            span = box_high - box_low
+            reasons = [
+                f"{window} 根内振幅 {span / close * 100:.1f}% 且仅 {span / atr_value:.1f} 倍 ATR"
+                f" 的收敛箱体（{box_low:.4f} ~ {box_high:.4f}）"
+            ]
+            if contraction:
+                reasons.append("ATR 收缩，波动压缩中")
+            if abs(extension) < 3:
+                reasons.append(f"价格贴近 EMA{int(params.get('ema_slow', 50))}，未大幅偏离")
+            return PhaseResult(
+                phase="base",
+                score=80.0 if contraction else 70.0,
+                note="箱体整理：上下沿未破，等放量突破再动手，不提前猜方向",
+                reasons=reasons,
+            )
 
     # 3) 趋势已走一段：用「离 EMA200 的 ATR 倍数 + RSI 极值」判断是否到末段
     rsi_hot = features.rsi >= rsi_extreme or features.rsi <= 100.0 - rsi_extreme
@@ -112,7 +127,8 @@ def classify_phase(df: pd.DataFrame, features: Features, params: dict[str, Any])
         reasons = []
         if stretched:
             reasons.append(
-                f"价格偏离 EMA200 达 {extension:.1f} ATR（阈值 {extended_atr:.0f}）"
+                f"价格偏离 EMA{int(params.get('ema_slow', 50))} 达 {extension:.1f} ATR"
+                f"（阈值 {extended_atr:.0f}）"
             )
         if rsi_hot:
             reasons.append(f"RSI {features.rsi:.1f} 处于极值区")
@@ -127,7 +143,7 @@ def classify_phase(df: pd.DataFrame, features: Features, params: dict[str, Any])
         phase="trend",
         score=55.0,
         note="趋势中段：方向明确但已走一段，仓位宜轻、止损跟紧",
-        reasons=[f"价格偏离 EMA200 {extension:.1f} ATR，尚未过度延伸"],
+        reasons=[f"价格偏离 EMA{int(params.get('ema_slow', 50))} {extension:.1f} ATR，尚未过度延伸"],
     )
 
 

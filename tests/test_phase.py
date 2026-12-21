@@ -58,8 +58,18 @@ def test_extended_phase_on_mature_uptrend(uptrend_df: pd.DataFrame, params: dict
     assert result.score < 40
 
 
+def test_low_volatility_downtrend_is_not_base(uptrend_df: pd.DataFrame, params: dict) -> None:
+    """外汇式低波动单边下跌：60 根振幅按价格看很小，但按 ATR 看并不收敛，不能判成箱体。"""
+    rng = np.random.default_rng(3)
+    steps = np.full(320, -0.0005) + rng.normal(0.0, 0.0002, 320)
+    df = _frame(100.0 * np.cumprod(1.0 + steps))
+
+    result = classify_phase(df, compute_features(df, params), params)
+    assert result.phase != "base"
+    assert result.phase in {"trend", "extended"}
+
+
 def test_phase_never_raises_on_short_history(params: dict) -> None:
-    """箱体窗口都凑不齐时也不能抛异常，退回趋势延伸度判断。"""
     df = _frame(np.linspace(100.0, 110.0, 30))
     features = Features(
         bars=30,

@@ -96,6 +96,17 @@ def normalized_slope(series: pd.Series, window: int = 20) -> pd.Series:
     return ((series - base) / (window * base)).fillna(0.0)
 
 
+def kdj(df: pd.DataFrame, window: int = 9) -> tuple[pd.Series, pd.Series, pd.Series]:
+    """KDJ：RSV 做两次 1/3 平滑得到 K、D，J = 3K - 2D。A 股/加密货币常用。"""
+    low_n = df["low"].rolling(window, min_periods=window).min()
+    high_n = df["high"].rolling(window, min_periods=window).max()
+    span = (high_n - low_n).replace(0.0, np.nan)
+    rsv = ((df["close"] - low_n) / span * 100.0).fillna(50.0)
+    k = rsv.ewm(alpha=1 / 3, adjust=False).mean()
+    d = k.ewm(alpha=1 / 3, adjust=False).mean()
+    return k, d, 3.0 * k - 2.0 * d
+
+
 def percentile_rank(series: pd.Series, window: int = 252) -> float:
     """当前值在最近 window 根内的分位（0~1）。"""
     clean = series.dropna()
@@ -124,6 +135,16 @@ class Features:
     donchian_lower: float
     volume_ratio: float
     slope: float
+    # 以下为筛选器（screener）会用到的补充指标，带默认值方便单测构造
+    kdj_k: float = 50.0
+    kdj_d: float = 50.0
+    kdj_j: float = 50.0
+    chg_5: float = 0.0  # 近 5 根涨跌幅（小数）
+    chg_20: float = 0.0  # 近 20 根涨跌幅（小数）
+    dist_high52: float = 0.0  # 距 52 周最高价百分比（正数=低于最高）
+    dist_low52: float = 0.0  # 距 52 周最低价百分比（正数=高于最低）
+    high20_break: float = 0.0  # 收盘创 20 根新高=1
+    low20_break: float = 0.0  # 收盘破 20 根新低=1
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -158,6 +179,16 @@ def compute_features(df: pd.DataFrame, params: dict[str, Any]) -> Features:
     if any(np.isnan(v) for v in values.values()) or np.isnan(atr_last):
         raise DataUnavailable("指标计算结果含空值，请增加 lookback")
 
+    k_val, d_val, j_val = kdj(df)
+    close_series = df["close"]
+    close_last = float(close_series.iloc[-1])
+    base_5 = float(close_series.iloc[-6]) if len(close_series) > 5 else close_last
+    base_20 = float(close_series.iloc[-21]) if len(close_series) > 20 else close_last
+    high_52 = float(df["high"].tail(252).max())
+    low_52 = float(df["low"].tail(252).min())
+    prev_high20 = float(df["high"].rolling(20, min_periods=20).max().shift(1).iloc[-1])
+    prev_low20 = float(df["low"].rolling(20, min_periods=20).min().shift(1).iloc[-1])
+
     return Features(
         bars=len(df),
         close=close_last,
@@ -176,4 +207,13 @@ def compute_features(df: pd.DataFrame, params: dict[str, Any]) -> Features:
         slope=float(
             normalized_slope(ema_slow, min(20, params["ema_slow"])).iloc[last]
         ),
+        kdj_k=float(k_val.iloc[-1]),
+        kdj_d=float(d_val.iloc[-1]),
+        kdj_j=float(j_val.iloc[-1]),
+        chg_5=close_last / base_5 - 1.0 if base_5 else 0.0,
+        chg_20=close_last / base_20 - 1.0 if base_20 else 0.0,
+        dist_high52=(high_52 - close_last) / close_last * 100.0 if close_last else 0.0,
+        dist_low52=(close_last - low_52) / close_last * 100.0 if close_last else 0.0,
+        high20_break=1.0 if close_last >= prev_high20 else 0.0,
+        low20_break=1.0 if close_last <= prev_low20 else 0.0,
     )

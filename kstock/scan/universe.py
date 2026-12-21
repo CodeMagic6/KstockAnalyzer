@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -63,7 +64,11 @@ def scan_market(
     config: dict[str, Any] | None = None,
     on_progress: ProgressCallback | None = None,
 ) -> ScanReport:
-    """按市场分组批量扫描；on_progress 用于界面展示实时进度。"""
+    """按市场分组批量扫描；on_progress 用于界面展示实时进度。
+
+    标的池变大后串行太慢，这里用线程池并发拉行情；
+    max_workers=1 时退回串行，方便调试与确定性测试。
+    """
     cfg = config or load_config()
     tf = timeframe or str((cfg.get("scan") or {}).get("timeframe", "1d"))
     params = timeframe_params(cfg, tf)
@@ -71,20 +76,49 @@ def scan_market(
 
     instruments = load_instruments(cfg, market)
     total = len(instruments)
-
     report = ScanReport(timeframe=tf)
     interval = float(params.get("request_interval", 0.0))
-    for index, instrument in enumerate(instruments):
+    workers = max(1, min(int(params.get("max_workers", 4)), total or 1))
+
+    signals_by_index: dict[int, Signal] = {}
+    errors_by_index: dict[int, str] = {}
+    done = 0
+
+    def run_one(index: int, instrument: Instrument) -> tuple[int, Signal | None, str | None]:
         if index and interval > 0:
-            time.sleep(interval)  # 主动降速，避免行情源限流
-        signal: Signal | None = None
+            # 错峰启动：把请求摊开在若干个 interval 上，避免同一瞬间打满行情源
+            time.sleep(interval * (index % workers))
         try:
-            signal = scan_symbol(instrument, tf, params, weights)
-            report.signals.append(signal)
+            return index, scan_symbol(instrument, tf, params, weights), None
         except DataUnavailable as exc:
-            report.errors.append({"symbol": instrument.symbol, "error": str(exc)})
+            return index, None, str(exc)
         except Exception as exc:  # 兜底：任何单标的异常都不能中断全市场扫描
-            report.errors.append({"symbol": instrument.symbol, "error": f"未预期错误: {exc}"})
+            return index, None, f"未预期错误: {exc}"
+
+    def record(index: int, signal: Signal | None, error: str | None, completed: int) -> None:
+        if signal is not None:
+            signals_by_index[index] = signal
+        elif error is not None:
+            errors_by_index[index] = error
         if on_progress is not None:
-            on_progress(index + 1, total, instrument, signal)
+            on_progress(completed, total, instruments[index], signal)
+
+    if workers == 1:
+        for index, instrument in enumerate(instruments):
+            _, signal, error = run_one(index, instrument)
+            done += 1
+            record(index, signal, error, done)
+    else:
+        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="scan") as pool:
+            futures = [pool.submit(run_one, i, instr) for i, instr in enumerate(instruments)]
+            for future in as_completed(futures):
+                index, signal, error = future.result()
+                done += 1
+                record(index, signal, error, done)
+
+    report.signals = [signals_by_index[i] for i in sorted(signals_by_index)]
+    report.errors = [
+        {"symbol": instruments[i].symbol, "error": errors_by_index[i]}
+        for i in sorted(errors_by_index)
+    ]
     return report

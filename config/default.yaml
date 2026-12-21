@@ -17,12 +17,14 @@ scan:
   tp_atr: 2.5                 # 止盈 = 入场价 ± 2.5 * ATR
   min_score: 60               # 低于该分数不给出交易方向
   request_interval: 0.8       # 相邻标的请求间隔（秒），避免被行情源限流
+  max_workers: 4              # 并发拉行情的线程数，1 = 串行（标的池大时建议 4~6）
 
-  # 波段阶段识别：区分「筑底/刚突破」与「趋势中段/末段」
+  # 波段阶段识别：区分「箱体/刚突破」与「趋势中段/末段」
   base_window: 60             # 箱体观察窗口（根）
   base_range_pct: 0.12        # 箱体振幅/现价 ≤ 该值才算收敛箱体
+  base_atr_mult: 12           # 箱体振幅 ≤ N 倍 ATR（外汇等低波动品种必须看 ATR）
   breakout_recent: 5          # 最近 N 根内突破才算「刚突破」
-  extended_atr: 6             # 偏离 EMA200 超过 N 倍 ATR 视为趋势末段
+  extended_atr: 6             # 偏离 EMA50 超过 N 倍 ATR 视为趋势末段
   extended_rsi: 78            # RSI 极值（多空对称，如 ≥78 或 ≤22）
 
 # 周期档案：年线一根柱子=一年，历史样本太少，改用更短的均线窗口
@@ -45,32 +47,91 @@ weights:
   regime: 20
 
 # 标的池：source 决定使用哪个适配器（yfinance / ccxt / mt5）
+# 想扫更多品种直接在这里加行即可；也可以复制本文件改完用 --config 指定
 universe:
   us:
-    - {symbol: AAPL,  name: Apple,        source: yfinance}
-    - {symbol: NVDA,  name: NVIDIA,       source: yfinance}
-    - {symbol: MSFT,  name: Microsoft,    source: yfinance}
-    - {symbol: AMZN,  name: Amazon,       source: yfinance}
-    - {symbol: META,  name: Meta,         source: yfinance}
-    - {symbol: GOOGL, name: Alphabet,     source: yfinance}
-    - {symbol: TSLA,  name: Tesla,        source: yfinance}
-    - {symbol: AMD,   name: AMD,          source: yfinance}
+    - {symbol: AAPL,  name: Apple,            source: yfinance}
+    - {symbol: MSFT,  name: Microsoft,        source: yfinance}
+    - {symbol: NVDA,  name: NVIDIA,           source: yfinance}
+    - {symbol: AMZN,  name: Amazon,           source: yfinance}
+    - {symbol: GOOGL, name: Alphabet,         source: yfinance}
+    - {symbol: META,  name: Meta,             source: yfinance}
+    - {symbol: TSLA,  name: Tesla,            source: yfinance}
+    - {symbol: AMD,   name: AMD,              source: yfinance}
+    - {symbol: AVGO,  name: Broadcom,         source: yfinance}
+    - {symbol: NFLX,  name: Netflix,          source: yfinance}
+    - {symbol: ORCL,  name: Oracle,           source: yfinance}
+    - {symbol: CRM,   name: Salesforce,       source: yfinance}
+    - {symbol: ADBE,  name: Adobe,            source: yfinance}
+    - {symbol: INTC,  name: Intel,            source: yfinance}
+    - {symbol: MU,    name: Micron,           source: yfinance}
+    - {symbol: QCOM,  name: Qualcomm,         source: yfinance}
+    - {symbol: JPM,   name: JPMorgan,         source: yfinance}
+    - {symbol: V,     name: Visa,             source: yfinance}
+    - {symbol: MA,    name: Mastercard,       source: yfinance}
+    - {symbol: UNH,   name: UnitedHealth,     source: yfinance}
+    - {symbol: XOM,   name: ExxonMobil,       source: yfinance}
+    - {symbol: CVX,   name: Chevron,          source: yfinance}
+    - {symbol: JNJ,   name: J&J,              source: yfinance}
+    - {symbol: PFE,   name: Pfizer,           source: yfinance}
+    - {symbol: KO,    name: Coca-Cola,        source: yfinance}
+    - {symbol: PEP,   name: Pepsi,            source: yfinance}
+    - {symbol: WMT,   name: Walmart,          source: yfinance}
+    - {symbol: COST,  name: Costco,           source: yfinance}
+    - {symbol: DIS,   name: Disney,           source: yfinance}
+    - {symbol: BA,    name: Boeing,           source: yfinance}
+    - {symbol: CAT,   name: Caterpillar,      source: yfinance}
+    - {symbol: GE,    name: GE Aerospace,     source: yfinance}
+    - {symbol: SPY,   name: 标普 500 ETF,     source: yfinance}
+    - {symbol: QQQ,   name: 纳指 100 ETF,     source: yfinance}
+    - {symbol: IWM,   name: 罗素 2000 ETF,    source: yfinance}
+    - {symbol: DIA,   name: 道指 ETF,         source: yfinance}
   futures:
-    - {symbol: "GC=F", name: COMEX 黄金,  source: yfinance}
-    - {symbol: "SI=F", name: COMEX 白银,  source: yfinance}
-    - {symbol: "CL=F", name: WTI 原油,     source: yfinance}
-    - {symbol: "BZ=F", name: 布伦特原油,   source: yfinance}
-    - {symbol: "HG=F", name: COMEX 铜,    source: yfinance}
-    - {symbol: "NG=F", name: 天然气,       source: yfinance}
+    - {symbol: "ES=F", name: 标普 500 期货,   source: yfinance}
+    - {symbol: "NQ=F", name: 纳指 100 期货,   source: yfinance}
+    - {symbol: "YM=F", name: 道指期货,        source: yfinance}
+    - {symbol: "RTY=F", name: 罗素 2000 期货, source: yfinance}
+    - {symbol: "GC=F", name: COMEX 黄金,      source: yfinance}
+    - {symbol: "SI=F", name: COMEX 白银,      source: yfinance}
+    - {symbol: "PL=F", name: 铂金,            source: yfinance}
+    - {symbol: "PA=F", name: 钯金,            source: yfinance}
+    - {symbol: "HG=F", name: COMEX 铜,        source: yfinance}
+    - {symbol: "CL=F", name: WTI 原油,        source: yfinance}
+    - {symbol: "BZ=F", name: 布伦特原油,      source: yfinance}
+    - {symbol: "NG=F", name: 天然气,          source: yfinance}
+    - {symbol: "RB=F", name: RBOB 汽油,       source: yfinance}
+    - {symbol: "HO=F", name: 取暖油,          source: yfinance}
+    - {symbol: "ZC=F", name: 玉米,            source: yfinance}
+    - {symbol: "ZS=F", name: 大豆,            source: yfinance}
+    - {symbol: "ZW=F", name: 小麦,            source: yfinance}
+    - {symbol: "SB=F", name: 白糖,            source: yfinance}
+    - {symbol: "KC=F", name: 咖啡,            source: yfinance}
+    - {symbol: "LE=F", name: 活牛,            source: yfinance}
+    - {symbol: "HE=F", name: 瘦肉猪,          source: yfinance}
   forex:
-    - {symbol: "EURUSD=X", name: 欧元/美元, source: yfinance}
-    - {symbol: "USDJPY=X", name: 美元/日元, source: yfinance}
-    - {symbol: "GBPUSD=X", name: 英镑/美元, source: yfinance}
-    - {symbol: "AUDUSD=X", name: 澳元/美元, source: yfinance}
-    - {symbol: "DX-Y.NYB", name: 美元指数, source: yfinance}
+    - {symbol: "EURUSD=X",  name: 欧元/美元,  source: yfinance}
+    - {symbol: "GBPUSD=X",  name: 英镑/美元,  source: yfinance}
+    - {symbol: "AUDUSD=X",  name: 澳元/美元,  source: yfinance}
+    - {symbol: "NZDUSD=X",  name: 纽元/美元,  source: yfinance}
+    - {symbol: "USDJPY=X",  name: 美元/日元,  source: yfinance}
+    - {symbol: "USDCAD=X",  name: 美元/加元,  source: yfinance}
+    - {symbol: "USDCHF=X",  name: 美元/瑞郎,  source: yfinance}
+    - {symbol: "EURJPY=X",  name: 欧元/日元,  source: yfinance}
+    - {symbol: "GBPJPY=X",  name: 英镑/日元,  source: yfinance}
+    - {symbol: "AUDJPY=X",  name: 澳元/日元,  source: yfinance}
+    - {symbol: "EURGBP=X",  name: 欧元/英镑,  source: yfinance}
+    - {symbol: "USDCNH=X",  name: 美元/离岸人民币, source: yfinance}
+    - {symbol: "DX-Y.NYB",  name: 美元指数,   source: yfinance}
   crypto:
-    - {symbol: BTC/USDT, name: 比特币,     source: ccxt}
-    - {symbol: ETH/USDT, name: 以太坊,     source: ccxt}
-    - {symbol: SOL/USDT, name: Solana,     source: ccxt}
-    - {symbol: BNB/USDT, name: BNB,        source: ccxt}
-    - {symbol: XRP/USDT, name: XRP,        source: ccxt}
+    - {symbol: BTC/USDT,  name: 比特币,     source: ccxt}
+    - {symbol: ETH/USDT,  name: 以太坊,     source: ccxt}
+    - {symbol: SOL/USDT,  name: Solana,     source: ccxt}
+    - {symbol: BNB/USDT,  name: BNB,        source: ccxt}
+    - {symbol: XRP/USDT,  name: XRP,        source: ccxt}
+    - {symbol: ADA/USDT,  name: Cardano,    source: ccxt}
+    - {symbol: DOGE/USDT, name: Dogecoin,   source: ccxt}
+    - {symbol: AVAX/USDT, name: Avalanche,  source: ccxt}
+    - {symbol: LINK/USDT, name: Chainlink,  source: ccxt}
+    - {symbol: DOT/USDT,  name: Polkadot,   source: ccxt}
+    - {symbol: LTC/USDT,  name: Litecoin,   source: ccxt}
+    - {symbol: BCH/USDT,  name: Bitcoin Cash, source: ccxt}

@@ -27,11 +27,13 @@ DEFAULTS: dict[str, Any] = {
         "tp_atr": 2.5,
         "min_score": 60.0,
         "request_interval": 0.8,
+        "max_workers": 4,  # 并发拉行情的线程数，1 = 串行
         # 波段阶段识别（phase.py）
         "base_window": 60,  # 箱体观察窗口（根）
         "base_range_pct": 0.12,  # 箱体振幅 / 现价 ≤ 该值才算收敛
+        "base_atr_mult": 12.0,  # 箱体振幅 ≤ N 倍 ATR（外汇这类低波动必须看 ATR）
         "breakout_recent": 5,  # 最近 N 根内突破才算「刚突破」
-        "extended_atr": 6.0,  # 偏离 EMA200 超过 N 倍 ATR 视为延伸
+        "extended_atr": 6.0,  # 偏离 EMA50 超过 N 倍 ATR 视为延伸
         "extended_rsi": 78.0,  # RSI 极值阈值（多空对称）
     },
     "timeframe_profiles": {
@@ -96,6 +98,7 @@ def _normalize_scan_params(params: dict[str, Any]) -> dict[str, Any]:
         "volume_window",
         "base_window",
         "breakout_recent",
+        "max_workers",
     ]
     for key in int_keys:
         out[key] = int(out[key])
@@ -107,6 +110,7 @@ def _normalize_scan_params(params: dict[str, Any]) -> dict[str, Any]:
         "min_score",
         "request_interval",
         "base_range_pct",
+        "base_atr_mult",
         "extended_atr",
         "extended_rsi",
     ):
