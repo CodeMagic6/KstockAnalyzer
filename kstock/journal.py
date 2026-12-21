@@ -49,6 +49,17 @@ def _dedupe_key(record: dict) -> tuple:
     )
 
 
+def read_all_signals(directory: str | Path = DEFAULT_DIR) -> list[dict]:
+    """读取目录下所有账本（按日期升序），供 T+N 跟踪汇总历史信号用。"""
+    dir_path = Path(directory)
+    if not dir_path.exists():
+        return []
+    records: list[dict] = []
+    for path in sorted(dir_path.glob("signals-*.jsonl")):
+        records.extend(read_signals(path))
+    return records
+
+
 def read_signals(path: str | Path) -> list[dict]:
     """读取账本（后续做 T+N 统计时使用）。"""
     records: list[dict] = []
