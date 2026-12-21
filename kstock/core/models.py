@@ -1,0 +1,152 @@
+"""统一数据模型。
+
+所有数据适配器（yfinance / CCXT / MT5）都必须把行情规整成同一份 OHLCV 结构，
+扫描层只依赖本模块，保证换数据源时上层逻辑零改动。
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
+from enum import Enum
+from typing import Any
+
+import pandas as pd
+
+OHLCV_COLUMNS = ["open", "high", "low", "close", "volume"]
+
+
+class AssetClass(str, Enum):
+    """资产类别。"""
+
+    EQUITY = "equity"
+    CRYPTO = "crypto"
+    FUTURES = "futures"
+    FOREX = "forex"
+
+
+class Direction(str, Enum):
+    """信号方向。"""
+
+    LONG = "long"
+    SHORT = "short"
+    NONE = "none"
+
+
+class Regime(str, Enum):
+    """行情状态，决定启用哪套策略逻辑。"""
+
+    TREND_UP = "trend_up"
+    TREND_DOWN = "trend_down"
+    RANGE = "range"
+    HIGH_VOL = "high_vol"
+
+
+class DataUnavailable(RuntimeError):
+    """数据源不可用（未安装客户端、网络失败、标的无数据等）。"""
+
+
+def normalize_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
+    """把任意来源的行情表规整为统一结构。
+
+    - 列名统一为 open/high/low/close/volume（小写）
+    - 索引统一为无时区的 DatetimeIndex（UTC），升序且去重
+    - 缺失 volume 补 0，丢弃 close 为空的行
+    """
+    if df is None or len(df) == 0:
+        raise DataUnavailable("行情为空")
+
+    out = df.copy()
+    out.columns = [str(c).lower() for c in out.columns]
+
+    missing = {"open", "high", "low", "close"} - set(out.columns)
+    if missing:
+        raise DataUnavailable(f"缺少必要列: {sorted(missing)}")
+    if "volume" not in out.columns:
+        out["volume"] = 0.0
+
+    out = out[OHLCV_COLUMNS].astype("float64")
+
+    idx = pd.to_datetime(out.index, utc=True)
+    out.index = pd.DatetimeIndex(idx).tz_convert("UTC").tz_localize(None)
+    out.index.name = "ts"
+
+    out = out[~out.index.duplicated(keep="last")].sort_index()
+    out = out.dropna(subset=["close"])
+    if len(out) == 0:
+        raise DataUnavailable("行情清洗后为空")
+    return out
+
+
+@dataclass(frozen=True)
+class Instrument:
+    """一个可扫描的标的。source 决定用哪个适配器取数。"""
+
+    symbol: str
+    name: str
+    asset_class: AssetClass
+    source: str  # yfinance | ccxt | mt5
+    source_symbol: str  # 数据源侧的真实代码，如 AAPL / BTC/USDT / XAUUSD
+
+    @classmethod
+    def from_dict(cls, raw: dict[str, Any], asset_class: AssetClass) -> "Instrument":
+        symbol = str(raw["symbol"])
+        return cls(
+            symbol=symbol,
+            name=str(raw.get("name", symbol)),
+            asset_class=asset_class,
+            source=str(raw.get("source", "yfinance")),
+            source_symbol=str(raw.get("source_symbol", symbol)),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        data = asdict(self)
+        data["asset_class"] = self.asset_class.value
+        return data
+
+
+@dataclass
+class Signal:
+    """扫描输出的单条信号。"""
+
+    symbol: str
+    name: str
+    asset_class: str
+    timeframe: str
+    direction: str
+    score: float
+    price: float
+    stop_loss: float
+    take_profit: float
+    risk_reward: float
+    regime: str
+    adx: float
+    atr: float
+    atr_pct: float
+    rsi: float
+    volume_ratio: float
+    reasons: list[str] = field(default_factory=list)
+    created_at: str = field(
+        default_factory=lambda: datetime.now(timezone.utc).isoformat(timespec="seconds")
+    )
+
+    @property
+    def is_actionable(self) -> bool:
+        return self.direction != Direction.NONE.value
+
+    def to_dict(self) -> dict[str, Any]:
+        data = asdict(self)
+        for key in (
+            "score",
+            "price",
+            "stop_loss",
+            "take_profit",
+            "risk_reward",
+            "adx",
+            "atr",
+            "atr_pct",
+            "rsi",
+            "volume_ratio",
+        ):
+            data[key] = round(float(data[key]), 4)
+        return data

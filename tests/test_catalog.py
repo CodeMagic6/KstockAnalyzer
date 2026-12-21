@@ -1,0 +1,64 @@
+"""标的目录与数据规整测试。"""
+
+from __future__ import annotations
+
+import pandas as pd
+import pytest
+
+from kstock.core.catalog import BUILTIN_UNIVERSE, load_instruments, resolve_markets
+from kstock.core.models import AssetClass, DataUnavailable, Instrument, normalize_ohlcv
+
+
+def test_resolve_markets_all() -> None:
+    assert resolve_markets("all") == ["us", "futures", "forex", "crypto"]
+
+
+def test_resolve_markets_invalid() -> None:
+    with pytest.raises(ValueError):
+        resolve_markets("hk")
+
+
+def test_load_instruments_builtin() -> None:
+    instruments = load_instruments({}, "all")
+    total = sum(len(rows) for rows in BUILTIN_UNIVERSE.values())
+    assert len(instruments) == total
+    assert {i.asset_class for i in instruments} == {
+        AssetClass.EQUITY,
+        AssetClass.FUTURES,
+        AssetClass.FOREX,
+        AssetClass.CRYPTO,
+    }
+
+
+def test_crypto_defaults_to_ccxt() -> None:
+    crypto = load_instruments({}, "crypto")
+    assert all(item.source == "ccxt" for item in crypto if item.symbol in {"BTC/USDT", "ETH/USDT"})
+
+
+def test_instrument_from_dict_defaults() -> None:
+    instrument = Instrument.from_dict({"symbol": "AAPL"}, AssetClass.EQUITY)
+    assert instrument.source == "yfinance"
+    assert instrument.source_symbol == "AAPL"
+    assert instrument.to_dict()["asset_class"] == "equity"
+
+
+def test_normalize_ohlcv_handles_case_and_tz() -> None:
+    raw = pd.DataFrame(
+        {
+            "Open": [1.0, 2.0],
+            "High": [1.2, 2.2],
+            "Low": [0.9, 1.9],
+            "Close": [1.1, 2.1],
+            "Volume": [10, 20],
+        },
+        index=pd.to_datetime(["2024-01-02 10:00", "2024-01-01 10:00"]).tz_localize("Asia/Shanghai"),
+    )
+    out = normalize_ohlcv(raw)
+    assert list(out.columns) == ["open", "high", "low", "close", "volume"]
+    assert out.index.is_monotonic_increasing
+    assert out.index.tz is None
+
+
+def test_normalize_ohlcv_rejects_empty() -> None:
+    with pytest.raises(DataUnavailable):
+        normalize_ohlcv(pd.DataFrame())
