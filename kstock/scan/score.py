@@ -1,0 +1,181 @@
+"""打分与信号生成：0~100 共振打分 + ATR 止损止盈。
+
+分数只由可复现的规则产生，LLM 不参与打分（后续只做复核与解释）。
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from ..core.models import Direction, Instrument, Regime, Signal
+from .factors import Features
+from .regime import RegimeResult
+
+
+def _clamp(value: float, low: float = 0.0, high: float = 1.0) -> float:
+    return max(low, min(high, value))
+
+
+def _resolve_direction(features: Features, regime_result: RegimeResult) -> tuple[str, str]:
+    """先按行情状态给方向，震荡市只在通道边界做突破。"""
+    regime = regime_result.regime
+    if regime == Regime.TREND_UP.value:
+        return Direction.LONG.value, "上升趋势，顺势做多"
+    if regime == Regime.TREND_DOWN.value:
+        return Direction.SHORT.value, "下降趋势，顺势做空"
+    if regime == Regime.HIGH_VOL.value:
+        return Direction.NONE.value, "高波动状态，暂停开仓"
+
+    if features.close >= features.donchian_upper:
+        return Direction.LONG.value, "震荡市但收盘突破唐奇安上轨"
+    if features.close <= features.donchian_lower:
+        return Direction.SHORT.value, "震荡市但收盘跌破唐奇安下轨"
+    return Direction.NONE.value, "震荡市且未触及通道边界"
+
+
+def _trend_score(features: Features, direction: str) -> float:
+    if direction == Direction.LONG.value:
+        checks = [
+            features.ema_fast > features.ema_slow,
+            features.ema_slow > features.ema_trend,
+            features.close > features.ema_fast,
+        ]
+    else:
+        checks = [
+            features.ema_fast < features.ema_slow,
+            features.ema_slow < features.ema_trend,
+            features.close < features.ema_fast,
+        ]
+    return sum(1 for ok in checks if ok) / len(checks)
+
+
+def _momentum_score(features: Features, direction: str) -> float:
+    rsi_value = features.rsi
+    if direction == Direction.LONG.value:
+        if rsi_value >= 80:
+            return 0.25  # 过热，追高风险
+        if rsi_value >= 55:
+            return 1.0
+        if rsi_value >= 50:
+            return 0.7
+        if rsi_value >= 45:
+            return 0.35
+        return 0.05
+    if rsi_value <= 20:
+        return 0.25
+    if rsi_value <= 45:
+        return 1.0
+    if rsi_value <= 50:
+        return 0.7
+    if rsi_value <= 55:
+        return 0.35
+    return 0.05
+
+
+def _breakout_score(features: Features, direction: str) -> float:
+    channel = features.donchian_upper - features.donchian_lower
+    if channel <= 0:
+        return 0.5
+    if direction == Direction.LONG.value:
+        return _clamp((features.close - features.donchian_lower) / channel)
+    return _clamp((features.donchian_upper - features.close) / channel)
+
+
+def _volume_score(features: Features) -> float:
+    return _clamp(features.volume_ratio / 1.5)
+
+
+def _macd_score(features: Features, direction: str) -> float:
+    if direction == Direction.LONG.value:
+        return 1.0 if features.macd_hist > 0 else 0.15
+    return 1.0 if features.macd_hist < 0 else 0.15
+
+
+def _regime_score(regime_result: RegimeResult) -> float:
+    if regime_result.is_trend:
+        return 1.0
+    if regime_result.regime == Regime.RANGE.value:
+        return 0.4
+    return 0.0
+
+
+def build_signal(
+    instrument: Instrument,
+    features: Features,
+    regime_result: RegimeResult,
+    params: dict[str, Any],
+    weights: dict[str, float],
+    timeframe: str,
+) -> Signal:
+    direction, reason = _resolve_direction(features, regime_result)
+    reasons = [reason, regime_result.reason]
+
+    components: dict[str, float] = {}
+    if direction != Direction.NONE.value:
+        components = {
+            "trend": _trend_score(features, direction),
+            "momentum": _momentum_score(features, direction),
+            "breakout": _breakout_score(features, direction),
+            "volume": _volume_score(features),
+            "macd": _macd_score(features, direction),
+            "regime": _regime_score(regime_result),
+        }
+
+    score = sum(weights.get(key, 0.0) * value for key, value in components.items())
+
+    if direction != Direction.NONE.value and score < params["min_score"]:
+        reasons.append(f"分数 {score:.1f} 低于门槛 {params['min_score']:.0f}，降级为观察")
+        direction = Direction.NONE.value
+
+    # 分项解释，方便人工复核
+    if components:
+        reasons.append(
+            "分项: "
+            + " ".join(f"{k}={components[k]:.2f}" for k in ("trend", "momentum", "breakout", "volume", "macd", "regime"))
+        )
+        reasons.append(
+            f"均线 EMA{params['ema_fast']}={features.ema_fast:.4f} "
+            f"EMA{params['ema_slow']}={features.ema_slow:.4f} "
+            f"EMA{params['ema_trend']}={features.ema_trend:.4f}"
+        )
+        reasons.append(
+            f"RSI={features.rsi:.1f} ADX={features.adx:.1f} "
+            f"量比={features.volume_ratio:.2f} ATR%={features.atr_pct * 100:.2f}%"
+        )
+
+    price = features.close
+    if direction == Direction.LONG.value:
+        stop_loss = price - params["sl_atr"] * features.atr
+        take_profit = price + params["tp_atr"] * features.atr
+        risk = price - stop_loss
+    elif direction == Direction.SHORT.value:
+        stop_loss = price + params["sl_atr"] * features.atr
+        take_profit = price - params["tp_atr"] * features.atr
+        risk = stop_loss - price
+    else:
+        stop_loss = price
+        take_profit = price
+        risk = 0.0
+
+    reward = abs(take_profit - price)
+    risk_reward = reward / risk if risk > 0 else 0.0
+
+    return Signal(
+        symbol=instrument.symbol,
+        name=instrument.name,
+        asset_class=instrument.asset_class.value,
+        timeframe=timeframe,
+        direction=direction,
+        score=round(score, 2),
+        price=price,
+        stop_loss=stop_loss,
+        take_profit=take_profit,
+        risk_reward=risk_reward,
+        regime=regime_result.regime,
+        adx=regime_result.adx,
+        atr=features.atr,
+        atr_pct=features.atr_pct,
+        rsi=features.rsi,
+        volume_ratio=features.volume_ratio,
+        reasons=reasons,
+    )

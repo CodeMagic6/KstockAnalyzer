@@ -1,0 +1,99 @@
+"""打分与信号生成测试。"""
+
+from __future__ import annotations
+
+from kstock.core.models import AssetClass, Direction, Instrument
+from kstock.scan.factors import Features
+from kstock.scan.regime import classify
+from kstock.scan.score import build_signal
+
+
+def make_instrument() -> Instrument:
+    return Instrument(
+        symbol="TEST",
+        name="测试标的",
+        asset_class=AssetClass.EQUITY,
+        source="yfinance",
+        source_symbol="TEST",
+    )
+
+
+def make_features(**overrides: float) -> Features:
+    base = dict(
+        bars=320,
+        close=110.0,
+        ema_fast=108.0,
+        ema_slow=104.0,
+        ema_trend=98.0,
+        rsi=62.0,
+        atr=2.0,
+        atr_pct=0.018,
+        atr_percentile=0.5,
+        adx=32.0,
+        macd_hist=0.4,
+        donchian_upper=111.0,
+        donchian_lower=100.0,
+        volume_ratio=1.6,
+        slope=0.0009,
+    )
+    base.update(overrides)
+    return Features(**base)
+
+
+def run(features: Features, params: dict, weights: dict):
+    return build_signal(
+        make_instrument(), features, classify(features, params), params, weights, "1d"
+    )
+
+
+def test_long_signal_with_stops(params: dict, weights: dict) -> None:
+    signal = run(make_features(), params, weights)
+    assert signal.direction == Direction.LONG.value
+    assert signal.stop_loss < signal.price < signal.take_profit
+    assert signal.risk_reward > 1.0
+    assert 0.0 <= signal.score <= 100.0
+
+
+def test_short_signal_with_stops(params: dict, weights: dict) -> None:
+    features = make_features(
+        close=90.0,
+        ema_fast=92.0,
+        ema_slow=96.0,
+        ema_trend=102.0,
+        slope=-0.0009,
+        macd_hist=-0.4,
+        rsi=38.0,
+        donchian_upper=104.0,
+        donchian_lower=91.0,
+    )
+    signal = run(features, params, weights)
+    assert signal.direction == Direction.SHORT.value
+    assert signal.take_profit < signal.price < signal.stop_loss
+
+
+def test_high_vol_blocks_entry(params: dict, weights: dict) -> None:
+    features = make_features(
+        adx=16.0,
+        atr_percentile=0.95,
+        ema_fast=100.0,
+        ema_slow=101.0,
+        slope=0.0,
+    )
+    signal = run(features, params, weights)
+    assert signal.direction == Direction.NONE.value
+    assert not signal.is_actionable
+
+
+def test_low_score_is_downgraded(params: dict, weights: dict) -> None:
+    """弱势对齐（趋势成立但动量/量能全无）应被分数门槛拦下。"""
+    features = make_features(rsi=48.0, volume_ratio=0.3, macd_hist=-0.1, donchian_upper=120.0)
+    strict_params = {**params, "min_score": 70.0}
+    signal = run(features, strict_params, weights)
+    assert signal.direction == Direction.NONE.value
+    assert any("低于门槛" in reason for reason in signal.reasons)
+
+
+def test_reasons_are_human_readable(params: dict, weights: dict) -> None:
+    signal = run(make_features(), params, weights)
+    assert len(signal.reasons) >= 3
+    assert any("分项" in reason for reason in signal.reasons)
