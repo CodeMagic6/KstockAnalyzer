@@ -1,0 +1,141 @@
+"""波段阶段识别：把「刚筑底/刚突破」和「趋势中段/趋势末段」区分开。
+
+思路拼自三套公开做法（不引入新依赖，纯 pandas 重写）：
+
+- Weinstein 阶段分析：均线走平、价格在箱体内震荡后放量突破 = 第 2 阶段起点；
+- Minervini 趋势模板 / VCP：突破前波动收缩（ATR 压缩）、箱体振幅收窄；
+- 趋势延伸度：价格偏离 EMA200 的 ATR 倍数过大、RSI 极值 = 趋势末段（追单风险高）。
+
+本模块只回答「现在处在波段的哪个阶段」，不覆盖原有 regime 与共振打分。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+import pandas as pd
+
+from .factors import Features, atr as atr_series
+
+PHASE_LABELS: dict[str, str] = {
+    "base": "箱体整理",
+    "breakout": "突破初期",
+    "trend": "趋势中段",
+    "extended": "趋势末段",
+    "none": "无结构",
+}
+
+
+@dataclass
+class PhaseResult:
+    phase: str
+    score: float  # 阶段分 0~100：越接近波段起点越高，越到末段越低
+    note: str  # 一句话操作提示
+    reasons: list[str] = field(default_factory=list)
+
+    @property
+    def label(self) -> str:
+        return PHASE_LABELS.get(self.phase, self.phase)
+
+
+def classify_phase(df: pd.DataFrame, features: Features, params: dict[str, Any]) -> PhaseResult:
+    """判定波段阶段。数据不足时退化为趋势延伸度判断，不抛异常。"""
+    close = features.close
+    atr_value = float(features.atr or 0.0)
+    window = int(params.get("base_window", 60))
+    recent = int(params.get("breakout_recent", 5))
+    base_range_pct = float(params.get("base_range_pct", 0.12))
+    extended_atr = float(params.get("extended_atr", 6.0))
+    rsi_extreme = float(params.get("extended_rsi", 78.0))
+
+    box_high: float | None = None
+    box_low: float | None = None
+    box_tight = False
+
+    # 箱体不含最新一根，避免当前 K 线把箱体自己顶大
+    if len(df) >= window + recent + 1:
+        box = df.iloc[-(window + 1) : -1]
+        box_high = float(box["high"].max())
+        box_low = float(box["low"].min())
+        box_height = (box_high - box_low) / close if close else 1.0
+        box_tight = box_height <= base_range_pct
+
+    contraction = _is_contracting(df, params)
+    extension = (close - features.ema_trend) / atr_value if atr_value > 0 else 0.0
+
+    # 1) 刚刚突破箱体：波段起点
+    if box_tight and box_high is not None and box_low is not None:
+        recent_closes = df["close"].iloc[-recent:]
+        broke_up = close > box_high and bool((recent_closes <= box_high).any())
+        broke_down = close < box_low and bool((recent_closes >= box_low).any())
+        if broke_up or broke_down:
+            side = "上破" if broke_up else "下破"
+            reasons = [
+                f"{side}最近 {recent} 根内的 {window} 根箱体（{box_low:.4f} ~ {box_high:.4f}）"
+            ]
+            score = 90.0
+            if features.volume_ratio >= 1.2:
+                reasons.append(f"放量确认：量比 {features.volume_ratio:.2f}")
+            if features.volume_ratio >= 1.5:
+                score = 94.0
+            if contraction:
+                reasons.append("突破前 ATR 持续收缩（VCP 特征）")
+                score = min(97.0, score + 2.0)
+            return PhaseResult(
+                phase="breakout",
+                score=score,
+                note=f"{side}箱体：波段起点，可等回踩箱体边界不破再进，止损放箱体另一侧",
+                reasons=reasons,
+            )
+
+        # 2) 箱体内收敛：筑底观察，方向未定
+        reasons = [
+            f"{window} 根内振幅 {(box_high - box_low) / close * 100:.1f}% 的收敛箱体"
+            f"（{box_low:.4f} ~ {box_high:.4f}）"
+        ]
+        if contraction:
+            reasons.append("ATR 收缩，波动压缩中")
+        if abs(extension) < 3:
+            reasons.append("价格贴近 EMA200，未大幅偏离")
+        return PhaseResult(
+            phase="base",
+            score=80.0 if contraction else 70.0,
+            note="箱体整理：上下沿未破，等放量突破再动手，不提前猜方向",
+            reasons=reasons,
+        )
+
+    # 3) 趋势已走一段：用「离 EMA200 的 ATR 倍数 + RSI 极值」判断是否到末段
+    rsi_hot = features.rsi >= rsi_extreme or features.rsi <= 100.0 - rsi_extreme
+    stretched = abs(extension) >= extended_atr
+    if stretched or rsi_hot:
+        reasons = []
+        if stretched:
+            reasons.append(
+                f"价格偏离 EMA200 达 {extension:.1f} ATR（阈值 {extended_atr:.0f}）"
+            )
+        if rsi_hot:
+            reasons.append(f"RSI {features.rsi:.1f} 处于极值区")
+        return PhaseResult(
+            phase="extended",
+            score=25.0,
+            note="趋势末段：价格已远离均线，追单风险大，等回踩 EMA20/50 再评估",
+            reasons=reasons,
+        )
+
+    return PhaseResult(
+        phase="trend",
+        score=55.0,
+        note="趋势中段：方向明确但已走一段，仓位宜轻、止损跟紧",
+        reasons=[f"价格偏离 EMA200 {extension:.1f} ATR，尚未过度延伸"],
+    )
+
+
+def _is_contracting(df: pd.DataFrame, params: dict[str, Any]) -> bool:
+    """最近 10 根的 ATR 是否明显低于此前 50 根（波动收缩）。"""
+    values = atr_series(df, int(params.get("atr_window", 14))).dropna()
+    if len(values) < 70:
+        return False
+    recent = float(values.tail(10).mean())
+    prior = float(values.iloc[-70:-10].mean())
+    return prior > 0 and recent < prior * 0.85

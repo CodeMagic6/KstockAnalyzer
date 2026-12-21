@@ -12,7 +12,10 @@ DEFAULT_DIR = "journal"
 
 
 def append_signals(signals: list[Signal], directory: str | Path = DEFAULT_DIR) -> Path | None:
-    """把信号追加写入当日账本，返回文件路径；无信号时返回 None。"""
+    """把信号追加写入当日账本，返回文件路径；无信号或全部重复时返回 None。
+
+    同一标的同周期同方向的信号当天只记一次，避免重复点「写入账本」灌进重复记录。
+    """
     if not signals:
         return None
 
@@ -21,10 +24,29 @@ def append_signals(signals: list[Signal], directory: str | Path = DEFAULT_DIR) -
     now = datetime.now(timezone.utc)
     path = dir_path / f"signals-{now:%Y%m%d}.jsonl"
 
+    existing: set[tuple] = set()
+    if path.exists():
+        for record in read_signals(path):
+            existing.add(_dedupe_key(record))
+
+    fresh = [s for s in signals if _dedupe_key(s.to_dict()) not in existing]
+    if not fresh:
+        return None
+
     with path.open("a", encoding="utf-8") as fh:
-        for signal in signals:
+        for signal in fresh:
             fh.write(json.dumps(signal.to_dict(), ensure_ascii=False) + "\n")
     return path
+
+
+def _dedupe_key(record: dict) -> tuple:
+    """账本去重键：标的 + 周期 + 方向 + 阶段。"""
+    return (
+        record.get("symbol"),
+        record.get("timeframe"),
+        record.get("direction"),
+        record.get("phase"),
+    )
 
 
 def read_signals(path: str | Path) -> list[dict]:

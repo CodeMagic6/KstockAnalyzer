@@ -126,6 +126,11 @@ class Signal:
     rsi: float
     volume_ratio: float
     reasons: list[str] = field(default_factory=list)
+    # 波段阶段：base(筑底) / breakout(突破初期) / trend(趋势中段) / extended(趋势末段) / none
+    phase: str = "none"
+    phase_label: str = ""
+    phase_score: float = 0.0
+    phase_note: str = ""
     created_at: str = field(
         default_factory=lambda: datetime.now(timezone.utc).isoformat(timespec="seconds")
     )
@@ -147,6 +152,7 @@ class Signal:
             "atr_pct",
             "rsi",
             "volume_ratio",
+            "phase_score",
         ):
             data[key] = round(float(data[key]), 4)
         return data

@@ -9,6 +9,7 @@ from typing import Any
 
 from ..core.models import Direction, Instrument, Regime, Signal
 from .factors import Features
+from .phase import PhaseResult
 from .regime import RegimeResult
 
 
@@ -106,6 +107,7 @@ def build_signal(
     params: dict[str, Any],
     weights: dict[str, float],
     timeframe: str,
+    phase: PhaseResult | None = None,
 ) -> Signal:
     direction, reason = _resolve_direction(features, regime_result)
     reasons = [reason, regime_result.reason]
@@ -122,6 +124,16 @@ def build_signal(
         }
 
     score = sum(weights.get(key, 0.0) * value for key, value in components.items())
+
+    # 波段阶段：趋势末段要扣分并提示，避免在延伸末端追单
+    if phase is not None:
+        reasons.append(f"波段阶段：{phase.label}（阶段分 {phase.score:.0f}）")
+        reasons.extend(f"阶段依据: {item}" for item in phase.reasons)
+        if direction != Direction.NONE.value and phase.phase == "extended":
+            score *= 0.85
+            reasons.append(f"趋势末段扣分 15%：{phase.note}")
+        elif direction != Direction.NONE.value:
+            reasons.append(phase.note)
 
     if direction != Direction.NONE.value and score < params["min_score"]:
         reasons.append(f"分数 {score:.1f} 低于门槛 {params['min_score']:.0f}，降级为观察")
@@ -178,4 +190,8 @@ def build_signal(
         rsi=features.rsi,
         volume_ratio=features.volume_ratio,
         reasons=reasons,
+        phase=phase.phase if phase else "none",
+        phase_label=phase.label if phase else "",
+        phase_score=phase.score if phase else 0.0,
+        phase_note=phase.note if phase else "",
     )

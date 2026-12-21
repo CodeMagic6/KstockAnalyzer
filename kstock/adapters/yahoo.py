@@ -26,6 +26,9 @@ _MAPPING: dict[str, tuple[str, str]] = {
     "1h": ("180d", "60m"),
     "30m": ("60d", "30m"),
     "15m": ("30d", "15m"),
+    "1wk": ("10y", "1wk"),
+    "1mo": ("max", "1mo"),
+    "1y": ("max", "1mo"),  # 先取月线再重采样为年线
 }
 
 
@@ -103,6 +106,8 @@ def _parse_payload(payload: dict, symbol: str, timeframe: str) -> pd.DataFrame:
     df = normalize_ohlcv(frame)
     if timeframe == "4h":
         df = resample_timeframe(df, "4h")
+    elif timeframe == "1y":
+        df = resample_timeframe(df, "YE")
     return df
 
 

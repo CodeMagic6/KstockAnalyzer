@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import pytest
+
 from kstock.core.models import AssetClass, Direction, Instrument
 from kstock.scan.factors import Features
+from kstock.scan.phase import PhaseResult
 from kstock.scan.regime import classify
 from kstock.scan.score import build_signal
 
@@ -97,3 +100,25 @@ def test_reasons_are_human_readable(params: dict, weights: dict) -> None:
     signal = run(make_features(), params, weights)
     assert len(signal.reasons) >= 3
     assert any("分项" in reason for reason in signal.reasons)
+
+
+def test_extended_phase_penalizes_score(params: dict, weights: dict) -> None:
+    """趋势末段要扣分并写进信号字段，避免在延伸末端追单。"""
+    features = make_features()
+    plain = run(features, params, weights)
+    phase = PhaseResult(phase="extended", score=25.0, note="趋势末段，等回踩", reasons=["偏离过大"])
+    signal = build_signal(
+        make_instrument(),
+        features,
+        classify(features, params),
+        params,
+        weights,
+        "1d",
+        phase=phase,
+    )
+
+    assert signal.phase == "extended"
+    assert signal.phase_label == "趋势末段"
+    assert signal.score < plain.score
+    assert signal.score == pytest.approx(plain.score * 0.85, rel=1e-2)
+    assert any("趋势末段" in reason for reason in signal.reasons)

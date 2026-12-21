@@ -27,6 +27,23 @@ DEFAULTS: dict[str, Any] = {
         "tp_atr": 2.5,
         "min_score": 60.0,
         "request_interval": 0.8,
+        # 波段阶段识别（phase.py）
+        "base_window": 60,  # 箱体观察窗口（根）
+        "base_range_pct": 0.12,  # 箱体振幅 / 现价 ≤ 该值才算收敛
+        "breakout_recent": 5,  # 最近 N 根内突破才算「刚突破」
+        "extended_atr": 6.0,  # 偏离 EMA200 超过 N 倍 ATR 视为延伸
+        "extended_rsi": 78.0,  # RSI 极值阈值（多空对称）
+    },
+    "timeframe_profiles": {
+        # 年线样本太少，用更短的窗口，否则 EMA200 永远算不出来
+        "1y": {
+            "lookback": 1200,
+            "ema_fast": 5,
+            "ema_slow": 10,
+            "ema_trend": 20,
+            "donchian_window": 10,
+            "volume_window": 10,
+        }
     },
     "weights": {
         "trend": 25,
@@ -64,10 +81,9 @@ def load_config(path: str | Path | None = None) -> dict[str, Any]:
     return config
 
 
-def scan_params(config: dict[str, Any]) -> dict[str, Any]:
-    """取出扫描参数并补齐类型。"""
-    params = dict(DEFAULTS["scan"])
-    params.update(config.get("scan") or {})
+def _normalize_scan_params(params: dict[str, Any]) -> dict[str, Any]:
+    """补齐扫描参数类型，配置或周期档案里漏填时也能用。"""
+    out = dict(params)
     int_keys = [
         "lookback",
         "ema_fast",
@@ -78,9 +94,11 @@ def scan_params(config: dict[str, Any]) -> dict[str, Any]:
         "adx_window",
         "donchian_window",
         "volume_window",
+        "base_window",
+        "breakout_recent",
     ]
     for key in int_keys:
-        params[key] = int(params[key])
+        out[key] = int(out[key])
     for key in (
         "high_vol_percentile",
         "adx_trend_threshold",
@@ -88,9 +106,32 @@ def scan_params(config: dict[str, Any]) -> dict[str, Any]:
         "tp_atr",
         "min_score",
         "request_interval",
+        "base_range_pct",
+        "extended_atr",
+        "extended_rsi",
     ):
-        params[key] = float(params[key])
-    return params
+        out[key] = float(out[key])
+    return out
+
+
+def scan_params(config: dict[str, Any]) -> dict[str, Any]:
+    """取出扫描参数并补齐类型。"""
+    params = dict(DEFAULTS["scan"])
+    params.update(config.get("scan") or {})
+    return _normalize_scan_params(params)
+
+
+def timeframe_params(config: dict[str, Any], timeframe: str) -> dict[str, Any]:
+    """按周期取扫描参数。
+
+    年线一根柱子覆盖一年，历史样本太少（多数品种只有 20~50 根），
+    所以配置里给 1y 单独一组更短的均线窗口，否则连 EMA200 都凑不出来。
+    """
+    params = scan_params(config)
+    profile = (config.get("timeframe_profiles") or {}).get(timeframe) or {}
+    if not profile:
+        return params
+    return _normalize_scan_params({**params, **profile})
 
 
 def score_weights(config: dict[str, Any]) -> dict[str, float]:

@@ -33,8 +33,26 @@ class YFinanceAdapter:
         try:
             import yfinance as yf
 
-            period = {"1d": "3y", "4h": "180d", "1h": "180d", "30m": "60d", "15m": "30d"}[timeframe]
-            interval = {"1d": "1d", "4h": "1h", "1h": "1h", "30m": "30m", "15m": "15m"}[timeframe]
+            period = {
+                "1d": "3y",
+                "4h": "180d",
+                "1h": "180d",
+                "30m": "60d",
+                "15m": "30d",
+                "1wk": "10y",
+                "1mo": "max",
+                "1y": "max",
+            }[timeframe]
+            interval = {
+                "1d": "1d",
+                "4h": "1h",
+                "1h": "1h",
+                "30m": "30m",
+                "15m": "15m",
+                "1wk": "1wk",
+                "1mo": "1mo",
+                "1y": "1mo",
+            }[timeframe]
             raw = yf.Ticker(instrument.source_symbol).history(
                 period=period, interval=interval, auto_adjust=False, actions=False
             )
@@ -43,6 +61,8 @@ class YFinanceAdapter:
             df = normalize_ohlcv(raw)
             if timeframe == "4h":
                 df = yahoo.resample_timeframe(df, "4h")
+            elif timeframe == "1y":
+                df = yahoo.resample_timeframe(df, "YE")
             return df.tail(limit)
         except Exception:
             return None

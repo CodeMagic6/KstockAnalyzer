@@ -7,10 +7,11 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from ..adapters import get_adapter
-from ..config import load_config, scan_params, score_weights
+from ..config import load_config, score_weights, timeframe_params
 from ..core.catalog import load_instruments
 from ..core.models import DataUnavailable, Instrument, Signal
 from .factors import compute_features
+from .phase import classify_phase
 from .regime import classify
 from .score import build_signal
 
@@ -46,7 +47,10 @@ def scan_symbol(
     df = adapter.fetch_ohlcv(instrument, timeframe, params["lookback"])
     features = compute_features(df, params)
     regime_result = classify(features, params)
-    return build_signal(instrument, features, regime_result, params, weights, timeframe)
+    phase_result = classify_phase(df, features, params)
+    return build_signal(
+        instrument, features, regime_result, params, weights, timeframe, phase=phase_result
+    )
 
 
 # 进度回调：(已完成数, 总数, 当前标的, 该标的的信号或 None)
@@ -61,9 +65,9 @@ def scan_market(
 ) -> ScanReport:
     """按市场分组批量扫描；on_progress 用于界面展示实时进度。"""
     cfg = config or load_config()
-    params = scan_params(cfg)
+    tf = timeframe or str((cfg.get("scan") or {}).get("timeframe", "1d"))
+    params = timeframe_params(cfg, tf)
     weights = score_weights(cfg)
-    tf = timeframe or str(params["timeframe"])
 
     instruments = load_instruments(cfg, market)
     total = len(instruments)

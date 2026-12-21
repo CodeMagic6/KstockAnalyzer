@@ -18,6 +18,23 @@ scan:
   min_score: 60               # 低于该分数不给出交易方向
   request_interval: 0.8       # 相邻标的请求间隔（秒），避免被行情源限流
 
+  # 波段阶段识别：区分「筑底/刚突破」与「趋势中段/末段」
+  base_window: 60             # 箱体观察窗口（根）
+  base_range_pct: 0.12        # 箱体振幅/现价 ≤ 该值才算收敛箱体
+  breakout_recent: 5          # 最近 N 根内突破才算「刚突破」
+  extended_atr: 6             # 偏离 EMA200 超过 N 倍 ATR 视为趋势末段
+  extended_rsi: 78            # RSI 极值（多空对称，如 ≥78 或 ≤22）
+
+# 周期档案：年线一根柱子=一年，历史样本太少，改用更短的均线窗口
+timeframe_profiles:
+  1y:
+    lookback: 1200
+    ema_fast: 5
+    ema_slow: 10
+    ema_trend: 20
+    donchian_window: 10
+    volume_window: 10
+
 # 打分权重（自动归一化到 100）
 weights:
   trend: 25

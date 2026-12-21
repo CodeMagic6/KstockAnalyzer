@@ -72,3 +72,14 @@ def test_journal_roundtrip(monkeypatch, uptrend_df: pd.DataFrame, tmp_path: Path
     records = read_signals(path)
     assert len(records) == len(report.actionable)
     assert records[0]["symbol"] in {"AAA", "BBB"}
+
+
+def test_journal_dedupes_same_signal(monkeypatch, uptrend_df: pd.DataFrame, tmp_path: Path) -> None:
+    """同一天重复点「写入账本」不应灌进重复记录。"""
+    monkeypatch.setattr(universe_module, "get_adapter", lambda instrument: FakeAdapter(uptrend_df))
+    report = universe_module.scan_market("us", "1d", CONFIG)
+
+    first = append_signals(report.actionable, directory=tmp_path)
+    assert first is not None
+    assert append_signals(report.actionable, directory=tmp_path) is None
+    assert len(read_signals(first)) == len(report.actionable)

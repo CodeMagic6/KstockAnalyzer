@@ -12,6 +12,13 @@ from ..core.models import DataUnavailable, Instrument, normalize_ohlcv
 # 候选交易所：按可用性依次尝试
 _EXCHANGE_CANDIDATES = ("binance", "okx", "bybit", "kucoin")
 
+# 本项目周期 -> ccxt 周期；年线用月线重采样
+_CCXT_TIMEFRAMES: dict[str, str] = {
+    "1wk": "1w",
+    "1mo": "1M",
+    "1y": "1M",
+}
+
 
 class CcxtAdapter:
     name = "ccxt"
@@ -54,8 +61,11 @@ class CcxtAdapter:
             # 交易所全挂时用 Yahoo 的 BTC-USD 等代码兜底，保证扫描不中断
             return self._yahoo_fallback(instrument, timeframe, limit, exchange_error)
 
+        ccxt_timeframe = _CCXT_TIMEFRAMES.get(timeframe, timeframe)
         try:
-            rows = exchange.fetch_ohlcv(instrument.source_symbol, timeframe=timeframe, limit=limit)
+            rows = exchange.fetch_ohlcv(
+                instrument.source_symbol, timeframe=ccxt_timeframe, limit=limit
+            )
         except Exception as exc:
             return self._yahoo_fallback(
                 instrument, timeframe, limit, DataUnavailable(f"{self._exchange_id}: {exc}")
@@ -67,7 +77,12 @@ class CcxtAdapter:
         df = pd.DataFrame(rows, columns=["ts", "open", "high", "low", "close", "volume"])
         df["ts"] = pd.to_datetime(df["ts"], unit="ms", utc=True)
         df = df.set_index("ts")
-        return normalize_ohlcv(df)
+        df = normalize_ohlcv(df)
+        if timeframe == "1y":
+            from . import yahoo
+
+            df = yahoo.resample_timeframe(df, "YE")
+        return df
 
     @staticmethod
     def _to_yahoo_symbol(symbol: str) -> str:

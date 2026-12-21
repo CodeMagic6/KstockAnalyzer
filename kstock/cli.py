@@ -93,7 +93,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     scan = sub.add_parser("scan", help="扫描市场并输出信号")
     scan.add_argument("--market", default="all", help="us/futures/forex/crypto/all")
-    scan.add_argument("--timeframe", default=None, help="1d/4h/1h/30m/15m")
+    scan.add_argument(
+        "--timeframe",
+        default=None,
+        help="1d/4h/1h/30m/15m/1wk/1mo/1y（周线/月线/年线为更大级别波段）",
+    )
     scan.add_argument("--top", type=int, default=20, help="表格展示条数")
     scan.add_argument("--min-score", type=float, default=None, help="覆盖配置里的分数门槛")
     scan.add_argument("--format", choices=["table", "json"], default="table")
