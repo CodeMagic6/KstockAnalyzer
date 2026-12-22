@@ -351,6 +351,8 @@
           <label>箱体振幅上限 <input id="setBaseRange" type="number" min="0.01" max="1" step="0.01" /></label>
           <label>箱体 ATR 倍数 <input id="setBaseAtrMult" type="number" min="1" max="50" step="0.5" /></label>
           <label>突破回看(根) <input id="setBreakoutRecent" type="number" min="1" max="30" step="1" /></label>
+          <label class="check" title="开启后：趋势里首次收破前 N 根前高，判「突破初期」而不是「趋势中段」"><input id="setBreakoutStandalone" type="checkbox" /> 无箱体也识别突破</label>
+          <label>突破量能倍数 <input id="setBreakoutVolume" type="number" min="0" max="5" step="0.1" title="突破那根的量 / 前 N 根均量；0 表示不看量能" /></label>
           <label>延伸 ATR 倍数 <input id="setExtendedAtr" type="number" min="1" max="30" step="0.5" /></label>
           <label>RSI 极值 <input id="setExtendedRsi" type="number" min="50" max="95" step="1" /></label>
         </div>

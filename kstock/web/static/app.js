@@ -1511,6 +1511,8 @@ function fillSettings(data) {
   el('setBaseRange').value = scan.base_range_pct ?? 0.12;
   el('setBaseAtrMult').value = scan.base_atr_mult ?? 12;
   el('setBreakoutRecent').value = scan.breakout_recent ?? 5;
+  el('setBreakoutStandalone').checked = scan.breakout_standalone !== false;
+  el('setBreakoutVolume').value = scan.breakout_volume_ratio ?? 1.2;
   el('setExtendedAtr').value = scan.extended_atr ?? 6;
   el('setExtendedRsi').value = scan.extended_rsi ?? 78;
 
@@ -1588,6 +1590,8 @@ function collectSettings() {
       base_range_pct: numValue('setBaseRange'),
       base_atr_mult: numValue('setBaseAtrMult'),
       breakout_recent: numValue('setBreakoutRecent'),
+      breakout_standalone: el('setBreakoutStandalone').checked,
+      breakout_volume_ratio: numValue('setBreakoutVolume'),
       extended_atr: numValue('setExtendedAtr'),
       extended_rsi: numValue('setExtendedRsi'),
     },

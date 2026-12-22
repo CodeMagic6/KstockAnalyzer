@@ -120,6 +120,27 @@ def classify_phase(df: pd.DataFrame, features: Features, params: dict[str, Any])
                 reasons=reasons,
             )
 
+    # 2) 没有收敛箱体，但最近几根「首次」收在前 window 根极值之外：
+    #    以前这类会被判成趋势中段，按「刚突破前高不算趋势」的口径应算突破初期。
+    #    用收盘价做「前一根本身有没有创新高」的比较，连续新高的趋势不会误判成突破。
+    if bool(params.get("breakout_standalone", True)):
+        hit = _standalone_breakout(df, window, recent)
+        if hit is not None:
+            side, edge, offset, ratio = hit
+            min_ratio = float(params.get("breakout_volume_ratio", 1.2))
+            if ratio >= min_ratio:
+                score = 82.0 if offset <= 2 else 76.0
+                reasons = [f"{side} {offset} 根前的 {window} 根极值 {edge:.4f}（无箱体收敛，直接突破）"]
+                if min_ratio > 0:
+                    reasons.append(f"突破根量比 {ratio:.2f}（阈值 {min_ratio:g}）")
+                if ratio >= 1.5:
+                    score = min(88.0, score + 4.0)
+                if side == "上破":
+                    note = "上破前高：波段起点，可等回踩突破位不破再进，止损放突破位下方"
+                else:
+                    note = "下破前低：空头波段起点，可等反抽不过再进，止损放突破位上方"
+                return PhaseResult(phase="breakout", score=score, note=note, reasons=reasons)
+
     # 3) 趋势已走一段：用「离 EMA200 的 ATR 倍数 + RSI 极值」判断是否到末段
     rsi_hot = features.rsi >= rsi_extreme or features.rsi <= 100.0 - rsi_extreme
     stretched = abs(extension) >= extended_atr
@@ -145,6 +166,42 @@ def classify_phase(df: pd.DataFrame, features: Features, params: dict[str, Any])
         note="趋势中段：方向明确但已走一段，仓位宜轻、止损跟紧",
         reasons=[f"价格偏离 EMA{int(params.get('ema_slow', 50))} {extension:.1f} ATR，尚未过度延伸"],
     )
+
+
+def _standalone_breakout(
+    df: pd.DataFrame, window: int, recent: int
+) -> tuple[str, float, int, float] | None:
+    """最近 N 根内「首次」收在前 window 根极值之外，返回（方向, 突破位, 根数, 突破根量比）。
+
+    只认首次突破：前一根必须还在极值之内。这样一路连续新高的上升趋势不会被算成突破，
+    而是留给趋势/末段判断；真正的箱体突破（已在上面的分支处理）也不会走到这里。
+    """
+    if len(df) < window + recent + 2:
+        return None
+    closes = df["close"].to_numpy(dtype=float)
+    volumes = df["volume"].to_numpy(dtype=float)
+    total = len(closes)
+    for offset in range(1, recent + 1):
+        index = total - offset
+        level_high = float(closes[index - window : index].max())
+        level_low = float(closes[index - window : index].min())
+        prev_high = float(closes[index - window - 1 : index - 1].max())
+        prev_low = float(closes[index - window - 1 : index - 1].min())
+        broke_up = closes[index] > level_high and closes[index - 1] <= prev_high
+        broke_down = closes[index] < level_low and closes[index - 1] >= prev_low
+        if not (broke_up or broke_down):
+            continue
+        side, edge = ("上破", level_high) if broke_up else ("下破", level_low)
+        # 最新一根必须还站在突破口之外，回抽回去就认为突破失败
+        last = float(closes[-1])
+        if broke_up and last <= edge:
+            continue
+        if broke_down and last >= edge:
+            continue
+        base_volume = float(volumes[index - window : index].mean() or 0.0)
+        ratio = float(volumes[index] / base_volume) if base_volume > 0 else 0.0
+        return side, float(edge), offset, ratio
+    return None
 
 
 def _is_contracting(df: pd.DataFrame, params: dict[str, Any]) -> bool:

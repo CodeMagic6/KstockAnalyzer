@@ -58,6 +58,51 @@ def test_extended_phase_on_mature_uptrend(uptrend_df: pd.DataFrame, params: dict
     assert result.score < 40
 
 
+def _trend_then_breakout(jump: float, last_volume: float) -> pd.DataFrame:
+    """先上涨（box 不收敛），横盘一段，最后一根放量破前高：模拟「趋势里直接突破前高」。"""
+    rng = np.random.default_rng(7)
+    walk = 100.0 + np.cumsum(rng.normal(1.0, 0.6, 200))
+    flat = walk[-1] + rng.normal(0.0, 0.3, 25)
+    closes = np.concatenate([walk, flat, [flat[-1] * (1 + jump)]])
+    frame = _frame(closes)
+    volumes = np.full(len(closes), 1_000_000.0)
+    volumes[-1] = last_volume
+    frame["volume"] = pd.Series(volumes, index=frame.index)
+    return frame
+
+
+def test_standalone_breakout_detected(params: dict) -> None:
+    """没有收敛箱体、首次收破前 60 根前高 → 判突破初期，而不是趋势中段。"""
+    df = _trend_then_breakout(jump=0.06, last_volume=3_000_000.0)
+    result = classify_phase(df, compute_features(df, params), params)
+    assert result.phase == "breakout"
+    assert any("无箱体收敛" in reason for reason in result.reasons)
+    assert 70 <= result.score <= 88
+
+
+def test_standalone_breakout_can_be_disabled(params: dict) -> None:
+    off = {**params, "breakout_standalone": False}
+    df = _trend_then_breakout(jump=0.06, last_volume=3_000_000.0)
+    result = classify_phase(df, compute_features(df, off), off)
+    assert result.phase != "breakout"
+
+
+def test_continuous_new_high_is_not_breakout(params: dict) -> None:
+    """一路连续新高属于趋势/末段，不是突破初期（前一根本身已在极值之外）。"""
+    closes = 100.0 * np.cumprod(np.full(320, 1.012))
+    df = _frame(closes)
+    df["volume"] = pd.Series(np.full(len(closes), 3_000_000.0), index=df.index)
+    result = classify_phase(df, compute_features(df, params), params)
+    assert result.phase != "breakout"
+
+
+def test_standalone_breakout_needs_volume(params: dict) -> None:
+    """突破那根没有放量（量比 < 阈值）时不算独立突破。"""
+    df = _trend_then_breakout(jump=0.06, last_volume=1_000_000.0)
+    result = classify_phase(df, compute_features(df, params), params)
+    assert result.phase != "breakout"
+
+
 def test_low_volatility_downtrend_is_not_base(uptrend_df: pd.DataFrame, params: dict) -> None:
     """外汇式低波动单边下跌：60 根振幅按价格看很小，但按 ATR 看并不收敛，不能判成箱体。"""
     rng = np.random.default_rng(3)

@@ -35,6 +35,8 @@ DEFAULTS: dict[str, Any] = {
         "base_range_pct": 0.12,  # 箱体振幅 / 现价 ≤ 该值才算收敛
         "base_atr_mult": 12.0,  # 箱体振幅 ≤ N 倍 ATR（外汇这类低波动必须看 ATR）
         "breakout_recent": 5,  # 最近 N 根内突破才算「刚突破」
+        "breakout_standalone": True,  # 没有收敛箱体也识别突破（趋势里直接破前高算突破初期）
+        "breakout_volume_ratio": 1.2,  # 独立突破要求的量能倍数（突破根量 / 前 N 根均量），0 = 不看量
         "extended_atr": 6.0,  # 偏离 EMA50 超过 N 倍 ATR 视为延伸
         "extended_rsi": 78.0,  # RSI 极值阈值（多空对称）
         # 按波段阶段覆盖风控倍数（回测结论：趋势段放宽止损后期望明显变好；
@@ -160,6 +162,7 @@ def _normalize_scan_params(params: dict[str, Any]) -> dict[str, Any]:
         "request_interval",
         "base_range_pct",
         "base_atr_mult",
+        "breakout_volume_ratio",
         "extended_atr",
         "extended_rsi",
     ):
@@ -211,6 +214,8 @@ SETTINGS_SPEC: dict[str, dict[str, Any]] = {
         "base_range_pct": float,
         "base_atr_mult": float,
         "breakout_recent": int,
+        "breakout_standalone": bool,
+        "breakout_volume_ratio": float,
         "extended_atr": float,
         "extended_rsi": float,
     },
