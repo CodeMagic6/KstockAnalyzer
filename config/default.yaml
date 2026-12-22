@@ -195,7 +195,7 @@ universe:
     - {symbol: "GBPJPY=X",  name: 英镑/日元,  source: yfinance}
     - {symbol: "AUDJPY=X",  name: 澳元/日元,  source: yfinance}
     - {symbol: "EURGBP=X",  name: 欧元/英镑,  source: yfinance}
-    - {symbol: "USDCNH=X",  name: 美元/离岸人民币, source: yfinance}
+    - {symbol: "USDCNY=X",  name: 美元/人民币, source: yfinance}
     - {symbol: "DX-Y.NYB",  name: 美元指数,   source: yfinance}
   crypto:
     - {symbol: BTC/USDT,  name: 比特币,     source: ccxt}
