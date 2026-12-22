@@ -27,6 +27,16 @@ scan:
   extended_atr: 6             # 偏离 EMA50 超过 N 倍 ATR 视为趋势末段
   extended_rsi: 78            # RSI 极值（多空对称，如 ≥78 或 ≤22）
 
+  # 按波段阶段覆盖风控倍数：sl_atr/tp_atr 是止损/止盈的 ATR 倍数，score_bonus 给阶段加分门槛
+  # 回测结论（美股 36 标的 · 日线 · 300 根）：趋势中段把止损从 1.5 放宽到 2.0、止盈 2.5→4.0，
+  # 平均收益从 +0.16% 提到 +0.44%；趋势末段同理（+0.12%→+2.9%，样本少）
+  # 突破初期放宽反而更差（-0.62%→-1.39%），箱体整理也一样，所以这两个阶段保持默认倍数
+  phase_risk:
+    base:     {sl_atr: 1.5, tp_atr: 2.5, score_bonus: 0}
+    breakout: {sl_atr: 1.5, tp_atr: 2.5, score_bonus: 0}
+    trend:    {sl_atr: 2.0, tp_atr: 4.0, score_bonus: 0}
+    extended: {sl_atr: 2.0, tp_atr: 4.0, score_bonus: 0}
+
 # 周期档案：年线一根柱子=一年，历史样本太少，改用更短的均线窗口
 timeframe_profiles:
   1y:

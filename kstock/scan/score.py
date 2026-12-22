@@ -100,6 +100,15 @@ def _regime_score(regime_result: RegimeResult) -> float:
     return 0.0
 
 
+def _phase_risk(params: dict[str, Any], phase: PhaseResult | None) -> dict[str, float]:
+    """按波段阶段取风控倍数；没配置的阶段回落到全局 sl_atr / tp_atr。"""
+    table = params.get("phase_risk") or {}
+    if not isinstance(table, dict):
+        return {}
+    value = table.get(phase.phase if phase is not None else "none")
+    return value if isinstance(value, dict) else {}
+
+
 def build_signal(
     instrument: Instrument,
     features: Features,
@@ -135,9 +144,28 @@ def build_signal(
         elif direction != Direction.NONE.value:
             reasons.append(phase.note)
 
-    if direction != Direction.NONE.value and score < params["min_score"]:
-        reasons.append(f"分数 {score:.1f} 低于门槛 {params['min_score']:.0f}，降级为观察")
+    # 按阶段的风控倍数与分数加成：趋势中段/末段放宽止损后回测期望明显变好
+    risk = _phase_risk(params, phase)
+    sl_mult = float(risk.get("sl_atr", params["sl_atr"]))
+    tp_mult = float(risk.get("tp_atr", params["tp_atr"]))
+    threshold = float(params["min_score"]) + float(risk.get("score_bonus", 0.0))
+
+    if direction != Direction.NONE.value and score < threshold:
+        if threshold > float(params["min_score"]):
+            reasons.append(
+                f"分数 {score:.1f} 低于门槛 {threshold:.0f}"
+                f"（本阶段要求加成 {threshold - float(params['min_score']):.0f}），降级为观察"
+            )
+        else:
+            reasons.append(f"分数 {score:.1f} 低于门槛 {threshold:.0f}，降级为观察")
         direction = Direction.NONE.value
+
+    if (
+        phase is not None
+        and direction != Direction.NONE.value
+        and (sl_mult != float(params["sl_atr"]) or tp_mult != float(params["tp_atr"]))
+    ):
+        reasons.append(f"本阶段风控：止损 {sl_mult:g}×ATR，止盈 {tp_mult:g}×ATR")
 
     # 分项解释，方便人工复核
     if components:
@@ -157,12 +185,12 @@ def build_signal(
 
     price = features.close
     if direction == Direction.LONG.value:
-        stop_loss = price - params["sl_atr"] * features.atr
-        take_profit = price + params["tp_atr"] * features.atr
+        stop_loss = price - sl_mult * features.atr
+        take_profit = price + tp_mult * features.atr
         risk = price - stop_loss
     elif direction == Direction.SHORT.value:
-        stop_loss = price + params["sl_atr"] * features.atr
-        take_profit = price - params["tp_atr"] * features.atr
+        stop_loss = price + sl_mult * features.atr
+        take_profit = price - tp_mult * features.atr
         risk = stop_loss - price
     else:
         stop_loss = price

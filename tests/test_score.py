@@ -122,3 +122,40 @@ def test_extended_phase_penalizes_score(params: dict, weights: dict) -> None:
     assert signal.score < plain.score
     assert signal.score == pytest.approx(plain.score * 0.85, rel=1e-2)
     assert any("趋势末段" in reason for reason in signal.reasons)
+
+
+def test_phase_risk_overrides_stops(params: dict, weights: dict) -> None:
+    """趋势中段用更宽的 2.0/4.0 倍数（回测结论），而不是全局的 1.5/2.5。"""
+    features = make_features()
+    phase = PhaseResult(phase="trend", score=15.0, note="趋势中段", reasons=["均线多头排列"])
+    signal = build_signal(
+        make_instrument(),
+        features,
+        classify(features, params),
+        params,
+        weights,
+        "1d",
+        phase=phase,
+    )
+    assert signal.direction != "none"
+    assert abs(signal.price - signal.stop_loss) == pytest.approx(2.0 * features.atr)
+    assert abs(signal.take_profit - signal.price) == pytest.approx(4.0 * features.atr)
+    assert any("本阶段风控" in reason for reason in signal.reasons)
+
+
+def test_phase_score_bonus_raises_threshold(params: dict, weights: dict) -> None:
+    """阶段分数加成会把偏弱的信号拦下来，并在理由里写清加成。"""
+    strict = {**params, "phase_risk": {"base": {"score_bonus": 45.0}}}
+    features = make_features(rsi=48.0, volume_ratio=0.3, macd_hist=-0.1, donchian_upper=120.0)
+    phase = PhaseResult(phase="base", score=10.0, note="箱体整理", reasons=[])
+    signal = build_signal(
+        make_instrument(),
+        features,
+        classify(features, strict),
+        strict,
+        weights,
+        "1d",
+        phase=phase,
+    )
+    assert signal.direction == Direction.NONE.value
+    assert any("加成" in reason for reason in signal.reasons)

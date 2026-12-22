@@ -1474,6 +1474,14 @@ function linesValue(id) {
     .filter(Boolean);
 }
 
+function riskEntry(suffix) {
+  return {
+    sl_atr: numValue(`risk${suffix}Sl`),
+    tp_atr: numValue(`risk${suffix}Tp`),
+    score_bonus: numValue(`risk${suffix}Bonus`),
+  };
+}
+
 function fillSettings(data) {
   state.settings = data;
   const scan = data.scan || {};
@@ -1505,6 +1513,16 @@ function fillSettings(data) {
   el('setBreakoutRecent').value = scan.breakout_recent ?? 5;
   el('setExtendedAtr').value = scan.extended_atr ?? 6;
   el('setExtendedRsi').value = scan.extended_rsi ?? 78;
+
+  // 按阶段风控：四个阶段各自的止损/止盈倍数与分数加成
+  const risk = data.phase_risk || {};
+  const riskIds = { base: 'Base', breakout: 'Breakout', trend: 'Trend', extended: 'Extended' };
+  Object.entries(riskIds).forEach(([phase, suffix]) => {
+    const item = risk[phase] || {};
+    el(`risk${suffix}Sl`).value = item.sl_atr ?? 1.5;
+    el(`risk${suffix}Tp`).value = item.tp_atr ?? 2.5;
+    el(`risk${suffix}Bonus`).value = item.score_bonus ?? 0;
+  });
 
   el('setAlertsEnabled').checked = !!alerts.enabled;
   el('setAlertsMinScore').value = alerts.min_score ?? 70;
@@ -1571,6 +1589,12 @@ function collectSettings() {
       breakout_recent: numValue('setBreakoutRecent'),
       extended_atr: numValue('setExtendedAtr'),
       extended_rsi: numValue('setExtendedRsi'),
+    },
+    phase_risk: {
+      base: riskEntry('Base'),
+      breakout: riskEntry('Breakout'),
+      trend: riskEntry('Trend'),
+      extended: riskEntry('Extended'),
     },
     alerts: {
       enabled: el('setAlertsEnabled').checked,

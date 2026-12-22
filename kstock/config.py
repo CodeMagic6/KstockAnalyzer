@@ -37,6 +37,14 @@ DEFAULTS: dict[str, Any] = {
         "breakout_recent": 5,  # 最近 N 根内突破才算「刚突破」
         "extended_atr": 6.0,  # 偏离 EMA50 超过 N 倍 ATR 视为延伸
         "extended_rsi": 78.0,  # RSI 极值阈值（多空对称）
+        # 按波段阶段覆盖风控倍数（回测结论：趋势段放宽止损后期望明显变好；
+        # 突破初期放宽反而更差，所以保持原倍数不加成）
+        "phase_risk": {
+            "base": {"sl_atr": 1.5, "tp_atr": 2.5, "score_bonus": 0.0},
+            "breakout": {"sl_atr": 1.5, "tp_atr": 2.5, "score_bonus": 0.0},
+            "trend": {"sl_atr": 2.0, "tp_atr": 4.0, "score_bonus": 0.0},
+            "extended": {"sl_atr": 2.0, "tp_atr": 4.0, "score_bonus": 0.0},
+        },
     },
     "timeframe_profiles": {
         # 年线样本太少，用更短的窗口，否则 EMA200 永远算不出来
@@ -231,6 +239,12 @@ EMAIL_SPEC: dict[str, Any] = {
     "to_addrs": list,
 }
 
+# 按阶段风控：每个阶段三个数（止损/止盈 ATR 倍数 + 分数加成）
+PHASE_RISK_SPEC: dict[str, dict[str, Any]] = {
+    phase: {"sl_atr": float, "tp_atr": float, "score_bonus": float}
+    for phase in ("base", "breakout", "trend", "extended")
+}
+
 UNIVERSE_MARKETS: tuple[str, ...] = ("us", "futures", "forex", "crypto")
 # 标的池默认数据源：加密走 ccxt，其余走 yfinance
 DEFAULT_SOURCES: dict[str, str] = {
@@ -299,6 +313,15 @@ def settings_view(config: dict[str, Any]) -> dict[str, Any]:
     email_view["password"] = ""
     email_view["has_password"] = bool(email.get("password"))
 
+    defaults_risk = DEFAULTS["scan"]["phase_risk"]
+    configured_risk = (config.get("scan") or {}).get("phase_risk") or {}
+    phase_risk_view: dict[str, dict[str, float]] = {}
+    for phase, spec in PHASE_RISK_SPEC.items():
+        current = configured_risk.get(phase) or {}
+        phase_risk_view[phase] = {
+            key: float(current.get(key, defaults_risk[phase][key])) for key in spec
+        }
+
     llm = dict(config.get("llm") or {})
     llm_view = _section_view(config, "llm", SETTINGS_SPEC["llm"])
     llm_view["api_key"] = ""
@@ -318,6 +341,7 @@ def settings_view(config: dict[str, Any]) -> dict[str, Any]:
 
     return {
         "scan": _section_view(config, "scan", SETTINGS_SPEC["scan"]),
+        "phase_risk": phase_risk_view,
         "alerts": {**_section_view(config, "alerts", SETTINGS_SPEC["alerts"]), "email": email_view},
         "llm": llm_view,
         "universe": universe,
@@ -362,6 +386,26 @@ def save_settings(payload: dict[str, Any]) -> Path:
             email_out[key] = _coerce(value, kind, f"email.{key}")
         if email_out:
             clean.setdefault("alerts", {})["email"] = email_out
+
+    # 按阶段风控（嵌套 dict，单独合并，允许只改其中一个阶段）
+    phase_values = payload.get("phase_risk")
+    if isinstance(phase_values, dict):
+        phase_out: dict[str, Any] = {}
+        for phase, spec in PHASE_RISK_SPEC.items():
+            values = phase_values.get(phase)
+            if not isinstance(values, dict):
+                continue
+            entry: dict[str, Any] = {}
+            for key, kind in spec.items():
+                if key not in values or values[key] is None:
+                    continue
+                if isinstance(values[key], str) and not values[key].strip():
+                    continue
+                entry[key] = _coerce(values[key], kind, f"phase_risk.{phase}.{key}")
+            if entry:
+                phase_out[phase] = entry
+        if phase_out:
+            clean.setdefault("scan", {})["phase_risk"] = phase_out
 
     # 密钥单独处理：留空 = 保持原值
     llm_values = payload.get("llm") or {}

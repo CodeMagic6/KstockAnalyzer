@@ -87,6 +87,7 @@ class SettingsRequest(BaseModel):
     """界面设置：只收白名单字段，写入 config/local.yaml。"""
 
     scan: dict[str, Any] | None = None
+    phase_risk: dict[str, dict[str, float]] | None = None
     alerts: dict[str, Any] | None = None
     llm: dict[str, Any] | None = None
     universe: dict[str, list[str]] | None = None

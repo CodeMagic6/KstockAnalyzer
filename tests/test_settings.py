@@ -97,6 +97,20 @@ def test_invalid_values_rejected(local_path) -> None:
         save_settings({})
 
 
+def test_phase_risk_roundtrip(local_path) -> None:
+    save_settings({"phase_risk": {"trend": {"sl_atr": 2.5, "tp_atr": 5.0, "score_bonus": 5}}})
+    merged = load_config()
+    assert merged["scan"]["phase_risk"]["trend"]["sl_atr"] == 2.5
+    assert merged["scan"]["phase_risk"]["trend"]["tp_atr"] == 5.0
+    assert merged["scan"]["phase_risk"]["trend"]["score_bonus"] == 5
+    # 只改 trend，其它阶段保持默认
+    assert merged["scan"]["phase_risk"]["base"]["sl_atr"] == DEFAULTS["scan"]["phase_risk"]["base"]["sl_atr"]
+
+    view = settings_view(merged)["phase_risk"]
+    assert view["trend"]["sl_atr"] == 2.5
+    assert view["extended"]["tp_atr"] == DEFAULTS["scan"]["phase_risk"]["extended"]["tp_atr"]
+
+
 def test_unknown_keys_ignored(local_path) -> None:
     save_settings({"scan": {"lookback": 300, "evil": "rm -rf"}})
     merged = load_config()

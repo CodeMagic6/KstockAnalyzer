@@ -266,6 +266,18 @@ button.ghost { background: transparent; }
 }
 .set-grid input:focus, .set-grid select:focus { border-color: var(--accent); }
 .set-universe { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.set-risk { display: flex; flex-direction: column; gap: 6px; max-width: 480px; }
+.risk-head, .risk-row {
+  display: grid; grid-template-columns: 96px repeat(3, 1fr);
+  align-items: center; gap: 8px; font-size: 12px;
+}
+.risk-head { color: var(--muted); }
+.risk-row span { color: var(--muted); }
+.risk-row input {
+  background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px;
+  color: var(--text); padding: 4px 6px; font-size: 12px; width: 100%; outline: none;
+}
+.risk-row input:focus { border-color: var(--accent); }
 .set-universe label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
 .set-universe textarea {
   background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px;
