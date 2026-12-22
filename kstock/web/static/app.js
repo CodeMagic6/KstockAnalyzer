@@ -1602,6 +1602,7 @@ function fillSettings(data) {
   el('setRangeWindow').value = scan.range_window ?? 120;
   el('setReversalPos').value = scan.reversal_range_pos ?? 0.2;
   el('setReversalBarConfirm').checked = !!scan.reversal_bar_confirm;
+  el('setReversalBothSides').checked = !!scan.reversal_both_sides;
   el('setChaseBiasLimit').value = scan.chase_bias_limit ?? 0.1;
 
   // 按阶段风控：五个阶段各自的止损/止盈倍数与分数加成
@@ -1705,6 +1706,7 @@ function collectSettings() {
       range_window: numValue('setRangeWindow'),
       reversal_range_pos: numValue('setReversalPos'),
       reversal_bar_confirm: el('setReversalBarConfirm').checked,
+      reversal_both_sides: el('setReversalBothSides').checked,
       chase_bias_limit: numValue('setChaseBiasLimit'),
     },
     phase_risk: {

@@ -272,6 +272,7 @@ def build_signal(
         phase_label=phase.label if phase else "",
         phase_score=phase.score if phase else 0.0,
         phase_note=phase.note if phase else "",
+        reversal_side=phase.side if phase else "",
         kdj_k=features.kdj_k,
         kdj_d=features.kdj_d,
         kdj_j=features.kdj_j,

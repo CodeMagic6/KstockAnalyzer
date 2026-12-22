@@ -55,16 +55,20 @@ def scan_symbol(
 
 
 def keep_signal(signal: Signal, params: dict[str, Any]) -> bool:
-    """扫描结果层的过滤：开关打开时，潜在反转只保留最后一根收阳的标的。
+    """扫描结果层的过滤：开关打开时，潜在反转只留「顺着反转方向」的那根 K 线。
 
-    只影响「显不显示」，不改阶段分类本身——想看成色更纯的反转列表就开，
-    想连收阴的一起盯就关。
+    - 底部反转（bottom）：只留收阳（止跌确认）
+    - 顶部反转（top）：只留收阴（滞涨确认）
+    只影响「显不显示」，不改阶段分类本身。
     """
     if not params.get("reversal_bar_confirm"):
         return True
     if signal.phase != "reversal":
         return True
-    return float(getattr(signal, "bar_bull", 0.5)) >= 0.5
+    bullish = float(getattr(signal, "bar_bull", 0.5)) >= 0.5
+    if getattr(signal, "reversal_side", "bottom") == "top":
+        return not bullish
+    return bullish
 
 
 # 进度回调：(已完成数, 总数, 当前标的, 该标的的信号或 None)

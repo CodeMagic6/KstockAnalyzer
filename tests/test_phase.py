@@ -168,6 +168,19 @@ def test_reversal_bar_switch_does_not_change_phase(params: dict) -> None:
     assert any("最后一根收阴" in reason for reason in on.reasons)
 
 
+def test_top_reversal_is_optional(uptrend_df: pd.DataFrame, params: dict) -> None:
+    """打开「顶部也判潜在反转」后，多头贴上沿判 reversal(top)；默认不做顶部反转。"""
+    off = classify_phase(uptrend_df, compute_features(uptrend_df, params), params)
+    assert off.phase != "reversal"
+
+    on_params = {**params, "reversal_both_sides": True}
+    on = classify_phase(uptrend_df, compute_features(uptrend_df, on_params), on_params)
+    assert on.phase == "reversal"
+    assert on.side == "top"
+    assert "顶部" in on.note
+    assert any("上沿" in reason for reason in on.reasons)
+
+
 def test_uptrend_at_range_low_is_downgraded(params: dict) -> None:
     """均线仍多头但价格贴区间下沿：阶段分压低到趋势段下限，提示趋势可能失效。"""
     df = _frame(np.linspace(100.0, 110.0, 30))

@@ -45,13 +45,7 @@ class SymbolFramesAdapter:
         return self.frames[instrument.symbol].tail(limit)
 
 
-def _downtrend_frame(*, bull_last: bool) -> pd.DataFrame:
-    """单边下跌，最后一根默认收阴；bull_last=True 时改成收阳。"""
-    rng = np.random.default_rng(5)
-    steps = np.full(320, -0.004) + rng.normal(0.0, 0.001, 320)
-    closes = 100.0 * np.cumprod(1.0 + steps)
-    if bull_last:
-        closes[-1] = closes[-2] * 1.01
+def _frame_from_closes(closes: np.ndarray) -> pd.DataFrame:
     index = pd.date_range("2023-01-02", periods=len(closes), freq="D")
     close = pd.Series(closes, index=index)
     open_ = close.shift(1).fillna(close.iloc[0])
@@ -66,6 +60,24 @@ def _downtrend_frame(*, bull_last: bool) -> pd.DataFrame:
             "volume": pd.Series(1_000_000.0, index=index),
         }
     )
+
+
+def _downtrend_frame(*, bull_last: bool) -> pd.DataFrame:
+    """单边下跌，最后一根默认收阴；bull_last=True 时改成收阳。"""
+    rng = np.random.default_rng(5)
+    steps = np.full(320, -0.004) + rng.normal(0.0, 0.001, 320)
+    closes = 100.0 * np.cumprod(1.0 + steps)
+    if bull_last:
+        closes[-1] = closes[-2] * 1.01
+    return _frame_from_closes(closes)
+
+
+def _uptrend_frame(*, bear_last: bool) -> pd.DataFrame:
+    """单边上涨、贴着区间上沿，最后一根默认收阳；bear_last=True 改成收阴。"""
+    closes = 100.0 * np.cumprod(np.full(320, 1.004))
+    if bear_last:
+        closes[-1] = closes[-2] * 0.99
+    return _frame_from_closes(closes)
 
 
 def test_scan_market_produces_signal(monkeypatch, uptrend_df: pd.DataFrame) -> None:
@@ -124,6 +136,35 @@ def test_reversal_bar_filter_hides_bearish_reversal(monkeypatch) -> None:
     )
     assert [s.symbol for s in on.signals] == ["BULL"]
     assert on.signals[0].phase == "reversal"
+
+
+def test_top_reversal_filter_keeps_bearish_bar(monkeypatch) -> None:
+    """顶部反转：开关打开后只留收阴的标的。"""
+    frames = {
+        "TOP_DOWN": _uptrend_frame(bear_last=True),
+        "TOP_UP": _uptrend_frame(bear_last=False),
+    }
+    monkeypatch.setattr(
+        universe_module, "get_adapter", lambda instrument: SymbolFramesAdapter(frames)
+    )
+    config = {
+        "universe": {
+            "us": [
+                {"symbol": "TOP_DOWN", "name": "TOP_DOWN", "source": "yfinance"},
+                {"symbol": "TOP_UP", "name": "TOP_UP", "source": "yfinance"},
+            ]
+        },
+        "scan": {
+            "max_workers": 1,
+            "request_interval": 0,
+            "reversal_both_sides": True,
+            "reversal_bar_confirm": True,
+        },
+    }
+    report = universe_module.scan_market("us", "1d", config)
+    assert [s.symbol for s in report.signals] == ["TOP_DOWN"]
+    assert report.signals[0].phase == "reversal"
+    assert report.signals[0].reversal_side == "top"
 
 
 def test_journal_roundtrip(monkeypatch, uptrend_df: pd.DataFrame, tmp_path: Path) -> None:

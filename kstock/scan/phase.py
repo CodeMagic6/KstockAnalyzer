@@ -34,6 +34,7 @@ class PhaseResult:
     score: float  # 阶段分 0~100：越接近波段起点越高，越到末段越低
     note: str  # 一句话操作提示
     reasons: list[str] = field(default_factory=list)
+    side: str = ""  # 反转方向：bottom=底部止跌，top=顶部滞涨（其它阶段为空）
 
     @property
     def label(self) -> str:
@@ -164,7 +165,24 @@ def classify_phase(df: pd.DataFrame, features: Features, params: dict[str, Any])
                 "该位置历史上更容易出现反弹，继续追空的风险明显偏高",
                 bar_note,
             ],
+            side="bottom",
         )
+
+    # 2.6) 顶部镜像（可选）：多头涨到区间上沿，滞涨风险交给「潜在反转」而不是追多。
+    #      默认关闭——实测多头贴上沿后续 20 根平均 +1.60%，多数是延续而非反转。
+    if bool(params.get("reversal_both_sides", False)) and reversal_pos > 0:
+        if features.ema_fast > features.ema_slow and range_pos >= 1.0 - reversal_pos:
+            return PhaseResult(
+                phase="reversal",
+                score=42.0,
+                note="潜在反转（顶部）：已涨到区间上沿，别追多，等放量滞涨或跌破 EMA20 再评估",
+                reasons=[
+                    f"均线仍多头，但价格落在近 {range_window} 根区间的上沿（位置 {range_pos:.0%}）",
+                    "开启「顶部也判潜在反转」后，该位置按反转风险处理，不给做多方向",
+                    bar_note,
+                ],
+                side="top",
+            )
 
     # 3) 趋势已走一段：用「离 EMA200 的 ATR 倍数 + RSI 极值」判断是否到末段
     rsi_hot = features.rsi >= rsi_extreme or features.rsi <= 100.0 - rsi_extreme

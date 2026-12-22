@@ -41,8 +41,10 @@ DEFAULTS: dict[str, Any] = {
         "extended_rsi": 78.0,  # RSI 极值阈值（多空对称）
         "range_window": 120,  # 区间位置回看窗口（根）：现价在近 N 根高低点之间的位置
         "reversal_range_pos": 0.2,  # 跌到区间下沿该比例内（0.2 = 下 20%）视为潜在反转
-        # 扫描结果筛选：潜在反转是否只保留最后一根收阳的标的（不改分类，只影响显示）；默认关
+        # 扫描结果筛选：潜在反转是否只保留「顺反转方向」的 K 线（底部收阳/顶部收阴）；默认关
         "reversal_bar_confirm": False,
+        # 顶部镜像：多头涨到区间上沿是否也判「潜在反转」（强制观望）；默认关（实测多为延续）
+        "reversal_both_sides": False,
         "chase_bias_limit": 0.10,  # 追单提示阈值：顺势方向离 EMA 快线超过该比例时在理由里标注（不扣分）
         # 按波段阶段覆盖风控倍数（回测结论：趋势段放宽止损后期望明显变好；
         # 突破初期放宽反而更差，所以保持原倍数不加成）
@@ -232,6 +234,7 @@ SETTINGS_SPEC: dict[str, dict[str, Any]] = {
         "range_window": int,
         "reversal_range_pos": float,
         "reversal_bar_confirm": bool,
+        "reversal_both_sides": bool,
         "chase_bias_limit": float,
     },
     "alerts": {

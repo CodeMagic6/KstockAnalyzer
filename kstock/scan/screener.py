@@ -39,6 +39,7 @@ FIELDS: dict[str, str] = {
     "lower_wick": "最后一根 K 线：下影 / 振幅（0~1，越大越像下影 pinbar）",
     "upper_wick": "最后一根 K 线：上影 / 振幅（0~1）",
     "phase": '阶段：base / breakout / trend / extended / reversal',
+    "reversal_side": "反转方向：bottom=底部止跌 / top=顶部滞涨（仅潜在反转有值）",
     "regime": "状态：trend_up / trend_down / range / high_vol",
     "direction": "方向：long / short / none",
     "asset_class": "资产类别：equity / futures / forex / crypto",

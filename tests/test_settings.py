@@ -127,11 +127,14 @@ def test_auto_push_flag_roundtrip(local_path) -> None:
 
 
 def test_reversal_bar_confirm_roundtrip(local_path) -> None:
-    """「反转需 K 线确认」是一个开关，默认关。"""
+    """反转相关的两个开关：默认都关，能单独保存。"""
     assert DEFAULTS["scan"]["reversal_bar_confirm"] is False
-    save_settings({"scan": {"reversal_bar_confirm": True}})
-    assert load_config()["scan"]["reversal_bar_confirm"] is True
-    assert settings_view(load_config())["scan"]["reversal_bar_confirm"] is True
+    assert DEFAULTS["scan"]["reversal_both_sides"] is False
+    save_settings({"scan": {"reversal_bar_confirm": True, "reversal_both_sides": True}})
+    merged = load_config()
+    assert merged["scan"]["reversal_bar_confirm"] is True
+    assert merged["scan"]["reversal_both_sides"] is True
+    assert settings_view(merged)["scan"]["reversal_both_sides"] is True
 
 
 def test_alert_phase_filter_roundtrip(local_path) -> None:

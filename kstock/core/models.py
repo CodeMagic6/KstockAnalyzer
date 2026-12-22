@@ -132,6 +132,7 @@ class Signal:
     phase_label: str = ""
     phase_score: float = 0.0
     phase_note: str = ""
+    reversal_side: str = ""  # 反转方向：bottom=底部止跌，top=顶部滞涨
     # 筛选器可用的补充指标（写入信号，界面/条件筛选共用）
     kdj_k: float = 50.0
     kdj_d: float = 50.0
