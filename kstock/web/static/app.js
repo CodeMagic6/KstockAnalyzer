@@ -1249,32 +1249,90 @@ async function sendAlert(kind) {
 
 /* ------------------------------ AI 复核 ------------------------------ */
 
-async function openReview() {
+function fmtDuration(seconds) {
+  const total = Math.max(0, Math.round(Number(seconds) || 0));
+  if (total >= 3600) {
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.round((total % 3600) / 60);
+    return minutes ? `${hours} 小时 ${minutes} 分` : `${hours} 小时`;
+  }
+  if (total >= 60) return `${Math.round(total / 60)} 分钟`;
+  return `${total} 秒`;
+}
+
+function reviewChips(signal) {
+  const chips = el('reviewChips');
+  chips.innerHTML = '';
+  const add = (text, cls) => {
+    const span = document.createElement('span');
+    span.className = `tag ${cls}`;
+    span.textContent = text;
+    chips.appendChild(span);
+  };
+  const dir = signal ? signal.direction : state.selectedSignal?.direction;
+  if (dir) add({ long: '做多', short: '做空', none: '观望' }[dir] || dir, dir || 'none');
+  if (signal?.phase) add(signal.phase_label || PHASE_LABEL[signal.phase] || signal.phase, `phase-${signal.phase}`);
+  if (signal) add(`${Number(signal.score || 0).toFixed(1)} 分`, 'score');
+}
+
+async function openReview(refresh = false) {
   if (!state.selected) {
     toast('先从左侧选一个标的，再做 AI 复核');
     return;
   }
   const dialog = el('reviewDialog');
-  el('reviewTitle').textContent = `AI 复核 · ${state.selected}`;
-  el('reviewMeta').textContent = '';
-  el('reviewBody').textContent = '正在复核…（首次调用模型通常需要几秒）';
-  dialog.showModal();
+  const title = el('reviewTitle');
+  const meta = el('reviewMeta');
+  const body = el('reviewBody');
+  const hint = el('reviewHint');
+  const refreshBtn = el('btnReviewRefresh');
+
+  if (!dialog.open) {
+    title.textContent = `AI 复核 · ${state.selected}`;
+    reviewChips(null);
+    meta.innerHTML = '';
+    body.textContent = '正在复核…（首次调用模型通常需要几秒）';
+    hint.textContent = '同一信号在有效期内复用上次结果，不会重复调用模型。';
+    dialog.showModal();
+  }
+
+  refreshBtn.disabled = true;
+  refreshBtn.textContent = refresh ? '重新调用中…' : '复核中…';
   try {
     const data = await api('/api/review', {
       method: 'POST',
-      body: JSON.stringify({ symbol: state.selected, timeframe: effectiveTimeframe() }),
+      body: JSON.stringify({
+        symbol: state.selected,
+        timeframe: effectiveTimeframe(),
+        refresh: Boolean(refresh),
+      }),
     });
     const review = data.review || {};
-    el('reviewTitle').textContent = `AI 复核 · ${data.name || data.symbol} · ${TF_LABEL[data.timeframe] || data.timeframe}`;
-    el('reviewMeta').textContent = [
-      `模型 ${review.model || '—'}`,
-      review.cached ? '命中缓存' : '',
-      review.tokens ? `${review.tokens} tokens` : '',
-    ].filter(Boolean).join(' · ');
-    el('reviewBody').textContent = review.text || '（模型没有返回内容）';
+    title.textContent = `AI 复核 · ${data.name || data.symbol} · ${TF_LABEL[data.timeframe] || data.timeframe}`;
+    reviewChips(data.signal);
+
+    const metaRows = [
+      ['模型', review.model || '—'],
+      ['结果来源', review.cached ? '缓存复用（未调用模型）' : '本次新生成'],
+      ['有效期', review.expires_in ? `还剩 ${fmtDuration(review.expires_in)}` : '不缓存'],
+      ['消耗', review.tokens ? `${review.tokens} tokens（首次生成时）` : '—'],
+      ['生成于', (review.generated_at || '').replace('T', ' ') || '—'],
+    ];
+    meta.innerHTML = metaRows
+      .map(([key, value]) => `<div class="rv-k">${key}</div><div class="rv-v">${value}</div>`)
+      .join('');
+
+    body.textContent = review.text || '（模型没有返回内容）';
+    hint.textContent = review.cached
+      ? `已在有效期内，直接复用上次结果；需要最新判断可点「重新复核」。`
+      : `结果会在有效期内复用（按周期设定），期间重复点击不再调用模型。`;
   } catch (err) {
-    el('reviewMeta').textContent = '';
-    el('reviewBody').textContent = `复核失败：${err.message}`;
+    meta.innerHTML = '';
+    body.textContent = `复核失败：${err.message}`;
+    hint.textContent = '检查「设置 → AI 复核」里的地址、模型与密钥，或稍后重试。';
+  } finally {
+    refreshBtn.disabled = false;
+    refreshBtn.textContent = '重新复核';
   }
 }
 
@@ -1796,7 +1854,8 @@ async function init() {
   el('btnAlertPush').addEventListener('click', () => sendAlert('push'));
 
   // AI 复核
-  el('btnReview').addEventListener('click', openReview);
+  el('btnReview').addEventListener('click', () => openReview(false));
+  el('btnReviewRefresh').addEventListener('click', () => openReview(true));
   el('btnCloseReview').addEventListener('click', () => el('reviewDialog').close());
 
   // 设置

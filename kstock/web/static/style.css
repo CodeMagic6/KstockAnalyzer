@@ -245,16 +245,48 @@ dialog::backdrop { background: rgba(4, 5, 7, .72); }
 .alert-status b.bad { color: var(--amber); }
 .alert-actions { display: flex; align-items: center; gap: 8px; padding: 0 14px 10px; }
 
-.review-dialog { width: min(660px, 92vw); }
-.review-meta { padding: 10px 14px 0; }
+.review-dialog { width: min(720px, 92vw); }
+.rv-head { display: flex; flex-direction: column; gap: 6px; }
+.rv-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.rv-chips:empty { display: none; }
+.tag.score {
+  background: var(--amber-soft);
+  color: var(--amber);
+  border-color: rgba(232, 179, 74, .38);
+}
+.rv-meta {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 3px 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+  font-family: var(--mono);
+  background: #0a0c0f;
+}
+.rv-meta:empty { display: none; }
+.rv-meta .rv-k { color: var(--faint); }
+.rv-meta .rv-v { color: var(--text-dim); }
 .review-body {
-  padding: 10px 14px 4px;
-  font-size: 11.5px;
-  line-height: 1.95;
-  color: var(--text-dim);
+  padding: 14px;
+  font-size: 12px;
+  line-height: 2;
+  color: var(--text);
   white-space: pre-wrap;
-  max-height: 50vh;
+  max-height: 52vh;
   overflow: auto;
+  max-width: 76ch;
+  border-left: 2px solid var(--border);
+  margin: 12px 14px;
+  padding-left: 12px;
+}
+.rv-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+  background: #0a0c0f;
 }
 
 /* ---------- 回测弹窗 ---------- */

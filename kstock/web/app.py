@@ -96,6 +96,7 @@ class SettingsRequest(BaseModel):
 class ReviewRequest(BaseModel):
     symbol: str
     timeframe: str = "1d"
+    refresh: bool = False
 
 
 def _clean(value: Any) -> Any:
@@ -523,7 +524,7 @@ def create_app(config_path: str | None = None) -> FastAPI:
         except DataUnavailable as exc:
             raise HTTPException(status_code=422, detail=f"行情不足，无法复核：{exc}") from exc
         try:
-            result = reviewer.review(signal)
+            result = reviewer.review(signal, refresh=body.refresh)
         except LLMError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         return {

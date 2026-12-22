@@ -8,7 +8,8 @@
 明确约束（写进系统提示）：
 - 不修改分数、方向、止损止盈，也不给目标价或收益承诺；
 - 只基于传入的数据推理，缺数据就直说，不编造新闻与基本面；
-- 界面点一次才调一次，结果按标的+周期+信号快照缓存，避免重复花钱。
+- 界面点一次才调一次，结果按标的+周期+信号快照缓存，
+  有效期按周期给（日线 4 小时、4 小时线 2 小时…），也可在界面点「重新复核」强制刷新。
 """
 
 from __future__ import annotations
@@ -20,12 +21,25 @@ import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any, Callable
 
 LOGGER = logging.getLogger(__name__)
 
 DEFAULT_BASE_URL = "https://api.openai.com/v1"
 DEFAULT_MODEL = "gpt-4o-mini"
+
+# 复核结果按周期给不同的有效期：周期越长，一根 K 线内的信息越稳定，可以复用更久
+DEFAULT_CACHE_MINUTES_BY_TIMEFRAME: dict[str, float] = {
+    "15m": 10.0,
+    "30m": 20.0,
+    "1h": 45.0,
+    "4h": 120.0,
+    "1d": 240.0,
+    "1wk": 1440.0,
+    "1mo": 2880.0,
+    "1y": 4320.0,
+}
 
 SYSTEM_PROMPT = (
     "你是一名严格的行情复盘员。你会收到一条由规则引擎生成的交易信号，"
@@ -62,6 +76,8 @@ class Review:
     model: str
     cached: bool = False
     tokens: int | None = None
+    expires_in: float | None = None  # 缓存剩余有效秒数；None = 不缓存
+    generated_at: str = ""  # 首次生成时间（本地时间，ISO 秒级）
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -69,6 +85,8 @@ class Review:
             "model": self.model,
             "cached": self.cached,
             "tokens": self.tokens,
+            "expires_in": self.expires_in,
+            "generated_at": self.generated_at,
         }
 
 
@@ -87,6 +105,7 @@ class LLMReviewer:
         timeout: float = 40.0,
         proxy: str = "",
         cache_minutes: float = 60.0,
+        cache_minutes_by_timeframe: dict[str, float] | None = None,
         transport: Callable[[list[dict[str, str]]], dict[str, Any]] | None = None,
     ) -> None:
         self.enabled = bool(enabled and api_key)
@@ -98,7 +117,12 @@ class LLMReviewer:
         self.timeout = float(timeout)
         self.proxy = proxy
         self.cache_seconds = max(0.0, float(cache_minutes) * 60.0)
-        self._cache: dict[str, tuple[float, Review]] = {}
+        self.cache_minutes_by_timeframe = {
+            str(key): float(value)
+            for key, value in (cache_minutes_by_timeframe or DEFAULT_CACHE_MINUTES_BY_TIMEFRAME).items()
+        }
+        # 缓存存 (生成时间戳, 结果, 该条有效期秒数)
+        self._cache: dict[str, tuple[float, Review, float]] = {}
         self._transport = transport or self._http_chat
 
     def status(self) -> dict[str, Any]:
@@ -109,14 +133,28 @@ class LLMReviewer:
             "reason": "" if self.enabled else "未配置 api_key：填 config/default.yaml 的 llm.api_key 或设环境变量 KSTOCK_LLM_API_KEY",
         }
 
-    def review(self, signal: dict[str, Any]) -> Review:
-        """复核一条信号；未启用或调用失败时抛 LLMError。"""
+    def review(self, signal: dict[str, Any], refresh: bool = False) -> Review:
+        """复核一条信号；未启用或调用失败时抛 LLMError。
+
+        默认走缓存：同一标的同周期同方向、分数与价格都没变时直接复用上次结果，
+        refresh=True 强制重新调用（界面上的「重新复核」按钮）。
+        """
         if not self.enabled:
             raise LLMError(self.status()["reason"])
         key = cache_key(signal)
-        hit = self._cache_get(key)
-        if hit is not None:
-            return Review(text=hit.text, model=hit.model, cached=True, tokens=hit.tokens)
+        ttl = self._ttl_for(signal.get("timeframe"))
+        if not refresh:
+            hit = self._cache_get(key)
+            if hit is not None:
+                review, remaining = hit
+                return Review(
+                    text=review.text,
+                    model=review.model,
+                    cached=True,
+                    tokens=review.tokens,
+                    expires_in=remaining,
+                    generated_at=review.generated_at,
+                )
 
         messages = build_messages(signal)
         raw = self._transport(messages)
@@ -125,27 +163,41 @@ class LLMReviewer:
             model=self.model,
             cached=False,
             tokens=_extract_tokens(raw),
+            expires_in=ttl or None,
+            generated_at=datetime.now().astimezone().isoformat(timespec="seconds"),
         )
-        self._cache_put(key, review)
+        self._cache_put(key, review, ttl)
         return review
 
-    def _cache_get(self, key: str) -> Review | None:
+    def _ttl_for(self, timeframe: Any) -> float:
+        """按周期取有效期；cache_minutes 设为 0 表示整体关缓存。"""
+        if self.cache_seconds <= 0:
+            return 0.0
+        minutes = self.cache_minutes_by_timeframe.get(str(timeframe or ""))
+        if minutes is None:
+            minutes = self.cache_seconds / 60.0
+        return max(0.0, float(minutes) * 60.0)
+
+    def _cache_get(self, key: str) -> tuple[Review, float] | None:
         entry = self._cache.get(key)
         if entry is None:
             return None
-        stamp, review = entry
-        if self.cache_seconds and time.time() - stamp < self.cache_seconds:
-            return review
+        stamp, review, ttl = entry
+        if ttl <= 0:
+            return None
+        age = time.time() - stamp
+        if age < ttl:
+            return review, ttl - age
         self._cache.pop(key, None)
         return None
 
-    def _cache_put(self, key: str, review: Review) -> None:
-        if self.cache_seconds <= 0:
+    def _cache_put(self, key: str, review: Review, ttl: float) -> None:
+        if ttl <= 0:
             return
         if len(self._cache) > 200:  # 简单上限，避免长跑后无限增长
             oldest = min(self._cache, key=lambda k: self._cache[k][0])
             self._cache.pop(oldest, None)
-        self._cache[key] = (time.time(), review)
+        self._cache[key] = (time.time(), review, ttl)
 
     def _http_chat(self, messages: list[dict[str, str]]) -> dict[str, Any]:
         payload = json.dumps(
@@ -196,6 +248,7 @@ def build_reviewer(config: dict[str, Any]) -> LLMReviewer:
         timeout=float(llm.get("timeout", 40)),
         proxy=str(llm.get("proxy") or ""),
         cache_minutes=float(llm.get("cache_minutes", 60)),
+        cache_minutes_by_timeframe=llm.get("cache_minutes_by_timeframe") or None,
     )
 
 

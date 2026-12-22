@@ -138,6 +138,46 @@ def test_cache_disabled_when_minutes_zero() -> None:
     assert len(transport.calls) == 2  # type: ignore[attr-defined]
 
 
+def test_cache_ttl_follows_timeframe() -> None:
+    """日线缓存 4 小时、15 分钟线只缓存 10 分钟，长周期不用重复花钱。"""
+    transport = fake_transport()
+    reviewer = make_reviewer(transport)
+
+    daily = reviewer.review(make_signal(timeframe="1d"))
+    assert daily.cached is False
+    assert daily.expires_in == pytest.approx(240 * 60, rel=0.01)
+    assert daily.generated_at
+
+    hit = reviewer.review(make_signal(timeframe="1d"))
+    assert hit.cached is True
+    assert hit.expires_in is not None and hit.expires_in < 240 * 60
+
+    quick = reviewer.review(make_signal(timeframe="15m"))
+    assert quick.expires_in == pytest.approx(10 * 60, rel=0.01)
+    assert len(transport.calls) == 2  # type: ignore[attr-defined]
+
+
+def test_refresh_forces_new_call() -> None:
+    transport = fake_transport()
+    reviewer = make_reviewer(transport)
+    reviewer.review(make_signal())
+    refreshed = reviewer.review(make_signal(), refresh=True)
+    assert refreshed.cached is False
+    assert len(transport.calls) == 2  # type: ignore[attr-defined]
+    # 强制刷新后，再点一次仍然走缓存
+    assert reviewer.review(make_signal()).cached is True
+    assert len(transport.calls) == 2  # type: ignore[attr-defined]
+
+
+def test_review_payload_includes_cache_meta() -> None:
+    transport = fake_transport()
+    reviewer = make_reviewer(transport)
+    payload = reviewer.review(make_signal()).to_dict()
+    assert payload["cached"] is False
+    assert payload["expires_in"] and payload["generated_at"]
+    assert payload["model"] and payload["text"]
+
+
 def test_build_reviewer_reads_env_key(monkeypatch) -> None:
     monkeypatch.setenv("KSTOCK_LLM_API_KEY", "env-key")
     reviewer = build_reviewer({"llm": {"enabled": True, "model": "deepseek-chat"}})
