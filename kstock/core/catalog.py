@@ -52,8 +52,53 @@ BUILTIN_UNIVERSE: dict[str, list[dict[str, str]]] = {
 }
 
 
+# 期货按品种分类：设置里 scan.futures_categories 只决定「扫哪几类」，空 = 全部。
+# 想只看贵金属和原油、不想看棉花白糖，就把 softs/grains/livestock 取消勾选。
+FUTURES_CATEGORY: dict[str, str] = {
+    # 股指
+    "ES": "index", "NQ": "index", "YM": "index", "RTY": "index",
+    "MES": "index", "MNQ": "index", "MYM": "index", "M2K": "index", "NIY": "index",
+    # 贵金属与有色
+    "GC": "metals", "SI": "metals", "PL": "metals", "PA": "metals", "HG": "metals",
+    "MGC": "metals", "SIL": "metals",
+    # 能源
+    "CL": "energy", "BZ": "energy", "NG": "energy", "RB": "energy", "HO": "energy", "MCL": "energy",
+    # 谷物与油籽
+    "ZC": "grains", "ZS": "grains", "ZW": "grains", "ZM": "grains", "ZL": "grains",
+    "ZO": "grains", "KE": "grains",
+    # 软商品（糖/棉/咖啡/可可/橙汁/木材）
+    "SB": "softs", "KC": "softs", "CC": "softs", "CT": "softs", "OJ": "softs", "LB": "softs",
+    # 畜产品
+    "LE": "livestock", "HE": "livestock", "GF": "livestock", "DC": "livestock", "DY": "livestock",
+    # 利率
+    "ZB": "rates", "ZF": "rates", "ZT": "rates", "ZN": "rates", "TN": "rates",
+    # 外汇期货
+    "6E": "fx", "6B": "fx", "6J": "fx", "6A": "fx", "6C": "fx",
+    "6S": "fx", "6N": "fx", "6M": "fx", "6L": "fx",
+    # 其他（波动率/美元指数/加密）
+    "VX": "other", "DX": "other", "BTC": "other", "ETH": "other",
+}
+FUTURES_CATEGORY_LABELS: dict[str, str] = {
+    "index": "股指",
+    "metals": "贵金属与有色",
+    "energy": "能源",
+    "grains": "谷物与油籽",
+    "softs": "软商品",
+    "livestock": "畜产品",
+    "rates": "利率",
+    "fx": "外汇期货",
+    "other": "其他",
+}
+
+
+def futures_category(symbol: str) -> str:
+    """期货代码 → 品种分类（GC=F → metals）；认不出来的归到 other。"""
+    root = str(symbol or "").split("=")[0].strip().upper()
+    return FUTURES_CATEGORY.get(root, "other")
+
+
 def enabled_markets(config: dict[str, Any] | None = None) -> list[str]:
-    """按设置里的市场开关过滤（目前只有期货可以关掉，不想看期货就关掉它）。
+    """按设置里的市场开关过滤（目前只有期货可以整个关掉）。
 
     关掉之后：「全部市场」扫描不再拉期货、市场下拉里也不再出现期货分组，
     已缓存的期货行情文件不受影响（再打开就能直接用）。
@@ -107,6 +152,19 @@ def load_instruments(config: dict[str, Any], market: str) -> list[Instrument]:
     for group in resolve_markets(market, config):
         asset_class = MARKET_ASSET_CLASS[group]
         rows = configured.get(group) or BUILTIN_UNIVERSE.get(group, [])
+        if group == "futures":
+            rows = _filter_futures(rows, config)
         for row in rows:
             instruments.append(Instrument.from_dict(row, asset_class))
     return instruments
+
+
+def _filter_futures(rows: list[dict[str, Any]], config: dict[str, Any]) -> list[dict[str, Any]]:
+    """按 scan.futures_categories 只留想要的品种；留空 = 全部（与告警阶段的约定一致）。"""
+    picked = (config.get("scan") or {}).get("futures_categories") or []
+    if not isinstance(picked, (list, tuple, set)):
+        return rows
+    wanted = {str(item).strip().lower() for item in picked if str(item).strip()}
+    if not wanted:
+        return rows
+    return [row for row in rows if futures_category(str(row.get("symbol", ""))) in wanted]

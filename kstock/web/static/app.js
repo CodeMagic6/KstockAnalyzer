@@ -1277,6 +1277,36 @@ function renderTrackStats(data, horizon, group) {
 const ALERT_PHASES = { base: 'Base', breakout: 'Breakout', trend: 'Trend', extended: 'Extended', reversal: 'Reversal' };
 const ALERT_PHASE_NAMES = { base: '箱体整理', breakout: '突破初期', trend: '趋势中段', extended: '趋势末段', reversal: '潜在反转' };
 
+// 期货品种分类：键与后端 catalog.FUTURES_CATEGORY 一致，值是复选框 id 后缀
+const FUTURES_CATEGORIES = {
+  index: 'Index', metals: 'Metals', energy: 'Energy', grains: 'Grains',
+  softs: 'Softs', livestock: 'Livestock', rates: 'Rates', fx: 'Fx', other: 'Other',
+};
+
+function collectFuturesCategories() {
+  // 勾「全部」或全勾 = 空数组（后端按全部处理）
+  if (el('futCatAll').checked) return [];
+  const picked = Object.entries(FUTURES_CATEGORIES)
+    .filter(([, suffix]) => el(`futCat${suffix}`).checked)
+    .map(([key]) => key);
+  return picked.length === Object.keys(FUTURES_CATEGORIES).length ? [] : picked;
+}
+
+function bindFuturesCategoryPicks() {
+  el('futCatAll').addEventListener('change', () => {
+    if (!el('futCatAll').checked) return;
+    Object.values(FUTURES_CATEGORIES).forEach((suffix) => {
+      el(`futCat${suffix}`).checked = true;
+    });
+  });
+  Object.values(FUTURES_CATEGORIES).forEach((suffix) => {
+    el(`futCat${suffix}`).addEventListener('change', () => {
+      const all = Object.values(FUTURES_CATEGORIES).every((s) => el(`futCat${s}`).checked);
+      el('futCatAll').checked = all;
+    });
+  });
+}
+
 function collectAlertPhases() {
   // 勾「全部阶段」或一个都不勾 = 空数组（后端按全部处理）
   if (el('alertPhaseAll').checked) return [];
@@ -1664,6 +1694,11 @@ function fillSettings(data) {
   el('setTrailMode').value = scan.trail_mode || 'ema';
   el('setTrailTrigger').value = scan.trail_trigger_r ?? 1.0;
   el('setEnableFutures').checked = scan.enable_futures !== false;
+  const pickedFutures = Array.isArray(scan.futures_categories) ? scan.futures_categories : [];
+  Object.entries(FUTURES_CATEGORIES).forEach(([key, suffix]) => {
+    el(`futCat${suffix}`).checked = pickedFutures.length === 0 || pickedFutures.includes(key);
+  });
+  el('futCatAll').checked = pickedFutures.length === 0;
   el('setBaseWindow').value = scan.base_window ?? 60;
   el('setBaseRange').value = scan.base_range_pct ?? 0.12;
   el('setBaseAtrMult').value = scan.base_atr_mult ?? 12;
@@ -1797,6 +1832,7 @@ function collectSettings() {
       trail_mode: el('setTrailMode').value,
       trail_trigger_r: numValue('setTrailTrigger'),
       enable_futures: el('setEnableFutures').checked,
+      futures_categories: collectFuturesCategories(),
     },
     phase_risk: {
       base: riskEntry('Base'),
@@ -1995,6 +2031,7 @@ async function init() {
   el('btnAlertTest').addEventListener('click', () => sendAlert('test'));
   el('btnAlertPush').addEventListener('click', () => sendAlert('push'));
   bindAlertPhasePicks();
+  bindFuturesCategoryPicks();
 
   // AI 复核
   el('btnReview').addEventListener('click', () => openReview(false));

@@ -9,6 +9,7 @@ from kstock.core.catalog import (
     BUILTIN_UNIVERSE,
     available_markets,
     enabled_markets,
+    futures_category,
     load_instruments,
     resolve_markets,
 )
@@ -30,6 +31,26 @@ def test_futures_switch_hides_market() -> None:
     # 其余市场不受影响，且默认（不写这个键）仍然包含期货
     assert "forex" in enabled_markets(closed)
     assert resolve_markets("all") == ["us", "futures", "forex", "crypto"]
+
+
+def test_futures_category_filter() -> None:
+    """只勾贵金属+能源时，期货池里不该出现棉花白糖；留空仍按全部处理。"""
+    cfg = {"scan": {"futures_categories": ["metals", "energy"]}}
+    picked = load_instruments(cfg, "futures")
+    assert picked
+    assert {futures_category(item.symbol) for item in picked} == {"metals", "energy"}
+    symbols = {item.symbol for item in picked}
+    assert "GC=F" in symbols and "CL=F" in symbols
+    assert not symbols & {"CT=F", "SB=F", "KC=F", "LE=F"}
+
+    # 扫「全部市场」时同样生效
+    mixed = {item.symbol for item in load_instruments(cfg, "all")}
+    assert "GC=F" in mixed and "CT=F" not in mixed
+    # 空列表 = 全部（与告警阶段「留空=全部」的约定一致）
+    assert len(load_instruments({"scan": {"futures_categories": []}}, "futures")) == len(
+        load_instruments({"scan": {}}, "futures")
+    )
+    assert futures_category("XX=F") == "other"
 
 
 def test_futures_switch_removes_from_scan_pool() -> None:

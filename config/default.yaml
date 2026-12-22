@@ -21,6 +21,11 @@ scan:
   # 市场开关：不想看期货就关掉（界面「设置 → 扫描」同一个开关）。
   # 关掉后「全部市场」扫描不再拉期货、市场下拉里也不出现期货分组，已缓存的行情仍保留
   enable_futures: true
+  # 期货品种：只扫勾选的分类，留空 = 全部
+  # 可选 index(股指) / metals(贵金属与有色) / energy(能源) / grains(谷物与油籽)
+  #      softs(软商品：糖/棉/咖啡/可可/橙汁/木材) / livestock(畜产品) / rates(利率) / fx(外汇期货) / other
+  # 例：只看贵金属和原油 → [metals, energy]
+  futures_categories: []
 
   # 波段阶段识别：区分「箱体/刚突破」与「趋势中段/末段」
   base_window: 60             # 箱体观察窗口（根）

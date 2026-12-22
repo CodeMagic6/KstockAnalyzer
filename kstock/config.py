@@ -65,6 +65,9 @@ DEFAULTS: dict[str, Any] = {
         "cost_bps": {"equity": 5.0, "futures": 2.0, "forex": 1.5, "crypto": 10.0},
         # 市场开关：不想看期货就关掉——「全部市场」扫描不再拉期货，市场下拉里也不出现期货分组
         "enable_futures": True,
+        # 期货品种：只扫勾选的分类（index/metals/energy/grains/softs/livestock/rates/fx/other），
+        # 留空 = 全部。只看贵金属和原油就把 softs/grains/livestock 去掉
+        "futures_categories": [],
         # 按波段阶段覆盖风控倍数（回测结论：趋势段放宽止损后期望明显变好；
         # 突破初期放宽反而更差，所以保持原倍数不加成）
         "phase_risk": {
@@ -285,6 +288,7 @@ SETTINGS_SPEC: dict[str, dict[str, Any]] = {
         "trail_mode": str,
         "trail_trigger_r": float,
         "enable_futures": bool,
+        "futures_categories": list,
     },
     "alerts": {
         "enabled": bool,

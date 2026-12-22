@@ -354,6 +354,19 @@
           <label title="盈利达到几倍风险后开始跟踪（1 = 赚够 1R 就把止损跟上）">跟踪触发(倍风险) <input id="setTrailTrigger" type="number" min="0.2" max="5" step="0.1" /></label>
           <label class="check" title="不关注期货就取消勾选：市场下拉里不再出现期货、扫「全部市场」时也不再拉期货行情（已缓存的行情保留，重新勾选即可用）"><input id="setEnableFutures" type="checkbox" /> 关注期货市场</label>
         </div>
+        <div class="row" style="margin-top:8px">
+          <span class="hint" title="只扫勾选的期货品种，全勾 = 全部。不想看棉花白糖就把「软商品」取消">期货品种</span>
+          <label class="check"><input id="futCatAll" type="checkbox" /> 全部</label>
+          <label class="check"><input id="futCatIndex" type="checkbox" /> 股指</label>
+          <label class="check"><input id="futCatMetals" type="checkbox" /> 贵金属与有色</label>
+          <label class="check"><input id="futCatEnergy" type="checkbox" /> 能源</label>
+          <label class="check"><input id="futCatGrains" type="checkbox" /> 谷物与油籽</label>
+          <label class="check"><input id="futCatSofts" type="checkbox" /> 软商品</label>
+          <label class="check"><input id="futCatLivestock" type="checkbox" /> 畜产品</label>
+          <label class="check"><input id="futCatRates" type="checkbox" /> 利率</label>
+          <label class="check"><input id="futCatFx" type="checkbox" /> 外汇期货</label>
+          <label class="check"><input id="futCatOther" type="checkbox" /> 其他</label>
+        </div>
       </fieldset>
 
       <fieldset>
