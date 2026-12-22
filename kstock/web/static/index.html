@@ -105,6 +105,7 @@
           <select id="chartTimeframe" title="只切图表周期，不会触发重新扫描">
             <option value="auto">跟随扫描周期</option>
           </select>
+          <button id="btnReview" class="ghost" title="让模型解释这条信号的风险，不改分数与方向">AI 复核</button>
           <span id="chartMeta" class="muted">从左侧选择标的</span>
         </div>
       </div>
@@ -217,6 +218,19 @@
       配置写在 <code>config/default.yaml</code> 的 <code>alerts</code> 段（smtp_host / username / password / to_addrs），
       改完重启服务生效；密码可改用环境变量 <code>KSTOCK_SMTP_PASSWORD</code>。
       开启 <code>enabled: true</code> 后，每次扫描完成会自动推送达标的新信号，同一标的同方向在去重窗口内只推一次。
+    </p>
+  </dialog>
+
+  <dialog id="reviewDialog" class="fields-dialog review-dialog">
+    <div class="fd-head">
+      <h2 id="reviewTitle">AI 复核</h2>
+      <button id="btnCloseReview" class="ghost">关闭</button>
+    </div>
+    <div id="reviewMeta" class="review-meta muted"></div>
+    <div id="reviewBody" class="review-body">—</div>
+    <p class="muted">
+      模型只解释信号与排雷，分数、方向、止损止盈仍由规则引擎决定。
+      配置见 <code>config/default.yaml</code> 的 <code>llm</code> 段，密钥也可用环境变量 <code>KSTOCK_LLM_API_KEY</code>。
     </p>
   </dialog>
 

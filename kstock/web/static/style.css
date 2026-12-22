@@ -176,6 +176,19 @@ button.ghost { background: transparent; }
 .alert-status b.bad { color: var(--yellow); }
 .alert-actions { display: flex; align-items: center; gap: 10px; padding: 0 16px 10px; }
 
+/* AI 复核弹窗 */
+.review-dialog { width: min(660px, 92vw); }
+.review-meta { padding: 10px 16px 0; }
+.review-body {
+  padding: 10px 16px 4px;
+  font-size: 12px;
+  line-height: 1.9;
+  color: var(--text);
+  white-space: pre-wrap;
+  max-height: 50vh;
+  overflow: auto;
+}
+
 /* 表头三态排序：默认 -> 降序 -> 升序 -> 还原 */
 thead th[data-key] { cursor: pointer; user-select: none; }
 thead th[data-key]:hover { color: var(--text); }

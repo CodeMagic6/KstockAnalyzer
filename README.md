@@ -110,6 +110,8 @@ tests/                   # 28 个离线单测（合成行情，不依赖网络�
 | `GET /api/alerts` | 告警配置摘要（不含密码） |
 | `POST /api/alerts/test` | 发一封测试邮件 |
 | `POST /api/alerts/push` | 把最近一次扫描里达标的新信号手动推一次 |
+| `GET /api/llm/status` | LLM 复核是否可用（不返回密钥） |
+| `POST /api/review` | 对某个标的当前信号做 AI 复核（`symbol` / `timeframe`） |
 
 默认标的池 82 个（美股 36 / 期货 21 / 外汇 13 / 加密 12），可在 `config/default.yaml` 的 `universe` 里自行加行。
 扫描按 `scan.max_workers`（默认 4）并发拉行情，全市场首轮约 1.5–2.5 分钟；
@@ -199,6 +201,35 @@ alerts:
 - 某条信号推送失败不会标记已推，下次还会重试；单个渠道失败不影响其他渠道；
 - 推送失败只记日志、不影响扫描结果，界面会提示失败原因。
 
+## LLM 复核层（可选）
+
+图表右上角的「AI 复核」会把当前标的的信号交给模型，让它用中文说清**这条信号在讲什么、最可能在什么情况下失效、还要确认什么**。
+模型**不参与打分**，也不能改方向与止损止盈——界面最后的判断仍来自规则引擎。
+
+配置在 `config/default.yaml` 的 `llm` 段（改完需重启服务）：
+
+```yaml
+llm:
+  enabled: true
+  base_url: "https://api.openai.com/v1"   # 任意 OpenAI 兼容服务：DeepSeek / 通义 / 本地 vLLM 都行
+  model: "gpt-4o-mini"
+  api_key: ""            # 留空则读环境变量 KSTOCK_LLM_API_KEY
+  temperature: 0.2
+  max_tokens: 700
+  timeout: 40
+  proxy: ""              # 需要代理才能访问时填，如 http://127.0.0.1:7890
+  cache_minutes: 60
+```
+
+实现要点（`kstock/llm.py`）：
+
+- 只用标准库 `urllib` 调 `/chat/completions`，不引入额外 SDK；
+- 系统提示里写死约束：不改分数/方向/目标价，不编造新闻与基本面，证据不足直说；
+- 输入是结构化事实清单（分数、阶段、ADX、RSI、ATR%、量比、KDJ、涨跌幅、距 52 周高低、规则理由），
+  百分比字段按真实量纲渲染（`chg_5` 是小数、`dist_high52` 已是百分点）；
+- 结果按「标的+周期+方向+阶段+分数+价格」缓存，同一根信号重复点不重复花钱；
+- 未配置密钥时接口返回明确提示，界面原样显示。
+
 ## 数据源与降级策略
 
 | 市场 | 首选 | 降级 1 | 降级 2 |
@@ -212,7 +243,7 @@ alerts:
 
 ## 配置
 
-`config/default.yaml` 可调：扫描周期与回看长度、各指标窗口、高波动分位阈值、ADX 趋势阈值、SL/TP 的 ATR 倍数、分数门槛、请求间隔（防限流）、打分权重、波段阶段阈值（箱体窗口/振幅/延伸倍数）、`timeframe_profiles`（按周期覆盖参数）、告警推送（`alerts`）、四个市场的标的池。
+`config/default.yaml` 可调：扫描周期与回看长度、各指标窗口、高波动分位阈值、ADX 趋势阈值、SL/TP 的 ATR 倍数、分数门槛、请求间隔（防限流）、打分权重、波段阶段阈值（箱体窗口/振幅/延伸倍数）、`timeframe_profiles`（按周期覆盖参数）、告警推送（`alerts`）、LLM 复核（`llm`）、四个市场的标的池。
 
 ```bash
 python -m kstock --config my.yaml scan --market crypto
@@ -231,7 +262,7 @@ python -m kstock --config my.yaml scan --market crypto
 
 ## 后续计划
 
-1. LLM 复核层：OpenAI 兼容抽象（可换任意兼容 API），只做解释与排雷
+1. 全市场数据源：标的池 82 → 全市场（TradingView / Polygon 等底座）
 2. 更多告警渠道：企业微信机器人 / Server酱 / 通用 Webhook（配置位已留）
 3. 回测与执行：NautilusTrader 为主引擎，freqtrade 作加密沙箱
 

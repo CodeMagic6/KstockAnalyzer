@@ -22,6 +22,7 @@ from ..config import load_config, scan_params, score_weights, timeframe_params
 from ..core.catalog import available_markets, load_instruments
 from ..core.models import DataUnavailable, Instrument, Signal
 from ..journal import append_signals, read_all_signals, read_signals
+from ..llm import LLMError, build_reviewer
 from ..scan import build_signal, classify, classify_phase, compute_features
 from ..scan.factors import donchian, ema
 from ..scan.screener import FIELDS, ScreenerError, evaluate_expression
@@ -59,6 +60,11 @@ class ScreenerRequest(BaseModel):
     expression: str = ""
 
 
+class ReviewRequest(BaseModel):
+    symbol: str
+    timeframe: str = "1d"
+
+
 def _clean(value: Any) -> Any:
     """把 NaN/inf 转成 None，避免前端 JSON.parse 失败。"""
     if value is None:
@@ -90,6 +96,7 @@ def create_app(config_path: str | None = None) -> FastAPI:
     tracking_candles = TTLCache(ttl_seconds=600.0)
     jobs = ScanJobManager(ttl_seconds=300.0)
     notifier = build_notifier(config, state_path=JOURNAL_DIR / "alert-state.json")
+    reviewer = build_reviewer(config)
 
     index: dict[str, Instrument] = {}
     for market in available_markets():
@@ -195,21 +202,15 @@ def create_app(config_path: str | None = None) -> FastAPI:
             "message": f"已写入 {len(actionable)} 条信号",
         }
 
-    @app.get("/api/candles")
-    def candle_series(
-        symbol: str = Query(..., description="标的代码，如 AAPL / GC=F / BTC/USDT"),
-        timeframe: str = Query("1d"),
-        limit: int = Query(260, ge=60, le=MAX_CHART_BARS),
-    ) -> dict[str, Any]:
+    def load_full(symbol: str, timeframe: str) -> tuple[Instrument, pd.DataFrame, dict[str, Any]]:
+        """取标的整段行情；K 线图与 AI 复核共用同一份缓存。"""
         instrument = index.get(symbol)
         if instrument is None:
             raise HTTPException(status_code=404, detail=f"标的未在配置的标的池中: {symbol}")
         if timeframe not in TIMEFRAMES:
             raise HTTPException(status_code=400, detail=f"不支持的周期: {timeframe}")
-
         # 年线等长周期使用更短的均线窗口，参数按周期取
         tf_params = timeframe_params(config, timeframe)
-
         # 缓存整段行情（而不是截断后的），这样换 limit 不用重新拉数据
         full = candles.get_or_set(
             ("candles", instrument.symbol, timeframe),
@@ -217,6 +218,29 @@ def create_app(config_path: str | None = None) -> FastAPI:
                 instrument, timeframe, int(tf_params["lookback"])
             ),
         )
+        return instrument, full, tf_params
+
+    def compute_signal(
+        instrument: Instrument,
+        full: pd.DataFrame,
+        tf_params: dict[str, Any],
+        timeframe: str,
+    ) -> dict[str, Any]:
+        """在完整历史上算因子与信号，避免 EMA200 因显示区间过短算不出来。"""
+        features = compute_features(full, tf_params)
+        regime = classify(features, tf_params)
+        phase = classify_phase(full, features, tf_params)
+        return build_signal(
+            instrument, features, regime, tf_params, weights, timeframe, phase=phase
+        ).to_dict()
+
+    @app.get("/api/candles")
+    def candle_series(
+        symbol: str = Query(..., description="标的代码，如 AAPL / GC=F / BTC/USDT"),
+        timeframe: str = Query("1d"),
+        limit: int = Query(260, ge=60, le=MAX_CHART_BARS),
+    ) -> dict[str, Any]:
+        instrument, full, tf_params = load_full(symbol, timeframe)
 
         df = full.tail(limit)
         upper_full, lower_full = donchian(full, int(tf_params["donchian_window"]))
@@ -227,13 +251,7 @@ def create_app(config_path: str | None = None) -> FastAPI:
         signal: dict[str, Any] | None = None
         warning = ""
         try:
-            # 指标算在完整历史上，前端只截取显示区间，避免 EMA200 因显示区间过短算不出来
-            features = compute_features(full, tf_params)
-            regime = classify(features, tf_params)
-            phase = classify_phase(full, features, tf_params)
-            signal = build_signal(
-                instrument, features, regime, tf_params, weights, timeframe, phase=phase
-            ).to_dict()
+            signal = compute_signal(instrument, full, tf_params, timeframe)
         except DataUnavailable as exc:
             warning = str(exc)
 
@@ -353,6 +371,31 @@ def create_app(config_path: str | None = None) -> FastAPI:
         if job is None:
             raise HTTPException(status_code=409, detail="还没有完成的扫描，先扫描一次")
         return notifier.push(job.signals, reason="手动推送")
+
+    @app.get("/api/llm/status")
+    def llm_status() -> dict[str, Any]:
+        """LLM 复核是否可用（不返回密钥）。"""
+        return reviewer.status()
+
+    @app.post("/api/review")
+    def review_signal(body: ReviewRequest) -> dict[str, Any]:
+        """AI 复核：只解释信号与排雷，不改分数、方向与止损止盈。"""
+        try:
+            instrument, full, tf_params = load_full(body.symbol, body.timeframe)
+            signal = compute_signal(instrument, full, tf_params, body.timeframe)
+        except DataUnavailable as exc:
+            raise HTTPException(status_code=422, detail=f"行情不足，无法复核：{exc}") from exc
+        try:
+            result = reviewer.review(signal)
+        except LLMError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return {
+            "symbol": instrument.symbol,
+            "name": instrument.name,
+            "timeframe": body.timeframe,
+            "signal": signal,
+            "review": result.to_dict(),
+        }
 
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 

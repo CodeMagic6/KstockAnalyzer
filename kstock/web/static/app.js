@@ -1063,6 +1063,37 @@ async function sendAlert(kind) {
   }
 }
 
+/* ------------------------------ AI 复核 ------------------------------ */
+
+async function openReview() {
+  if (!state.selected) {
+    toast('先从左侧选一个标的，再做 AI 复核');
+    return;
+  }
+  const dialog = el('reviewDialog');
+  el('reviewTitle').textContent = `AI 复核 · ${state.selected}`;
+  el('reviewMeta').textContent = '';
+  el('reviewBody').textContent = '正在复核…（首次调用模型通常需要几秒）';
+  dialog.showModal();
+  try {
+    const data = await api('/api/review', {
+      method: 'POST',
+      body: JSON.stringify({ symbol: state.selected, timeframe: effectiveTimeframe() }),
+    });
+    const review = data.review || {};
+    el('reviewTitle').textContent = `AI 复核 · ${data.name || data.symbol} · ${TF_LABEL[data.timeframe] || data.timeframe}`;
+    el('reviewMeta').textContent = [
+      `模型 ${review.model || '—'}`,
+      review.cached ? '命中缓存' : '',
+      review.tokens ? `${review.tokens} tokens` : '',
+    ].filter(Boolean).join(' · ');
+    el('reviewBody').textContent = review.text || '（模型没有返回内容）';
+  } catch (err) {
+    el('reviewMeta').textContent = '';
+    el('reviewBody').textContent = `复核失败：${err.message}`;
+  }
+}
+
 /* ------------------------------ 初始化 ------------------------------ */
 
 let chart = null;
@@ -1151,6 +1182,10 @@ async function init() {
   el('btnCloseAlerts').addEventListener('click', () => el('alertsDialog').close());
   el('btnAlertTest').addEventListener('click', () => sendAlert('test'));
   el('btnAlertPush').addEventListener('click', () => sendAlert('push'));
+
+  // AI 复核
+  el('btnReview').addEventListener('click', openReview);
+  el('btnCloseReview').addEventListener('click', () => el('reviewDialog').close());
 
   // 表头点击：降序 -> 升序 -> 还原
   document.querySelectorAll('#signalTable thead th[data-key]').forEach((th) => {
