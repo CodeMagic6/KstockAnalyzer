@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import threading
 import time
@@ -32,6 +34,9 @@ class ScanJob:
     slice_size: int = 0
     universe_total: int = 0
     slice_count: int = 1
+    # 扫描参数指纹：设置一改，旧缓存自动失效
+    settings_key: str = ""
+    cached: bool = False  # 这份结果是被缓存复用的（不是这次现扫的）
     job_id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
     status: str = "running"  # running | done | error
     done: int = 0
@@ -45,13 +50,14 @@ class ScanJob:
     instruments: list[Instrument] = field(default_factory=list, repr=False)
 
     @property
-    def signature(self) -> tuple[str, str, float, int, int]:
+    def signature(self) -> tuple[str, str, float, int, int, str]:
         return (
             self.market,
             self.timeframe,
             -1.0 if self.min_score is None else round(float(self.min_score), 2),
             int(self.offset),
             int(self.slice_size),
+            self.settings_key,
         )
 
     @property
@@ -78,24 +84,32 @@ class ScanJob:
             "message": self.message,
             "elapsed": round(end - self.started_at, 1),
             "finished_at": self.finished_at,
+            "cached": self.cached,
+            "cached_at": self.finished_at if self.cached else None,
         }
 
 
 class ScanJobManager:
-    """同一时间只跑一个扫描；参数相同且未过期时直接复用上次结果。"""
+    """同一时间只跑一个扫描；参数相同且未过期时直接复用上次结果。
 
-    def __init__(self, ttl_seconds: float = 300.0) -> None:
-        self.ttl = float(ttl_seconds)
+    缓存策略：
+    - 默认不过期（ttl_seconds=None），看过的结果切周期/切市场回来直接复用；
+    - 只有 refresh=True（界面「开始扫描」/「强制刷新行情」）才会重扫并覆盖缓存；
+    - 缓存键带扫描参数指纹，改了设置自然失效，不会拿旧阈值的结果冒充新结果。
+    """
+
+    def __init__(self, ttl_seconds: float | None = None) -> None:
+        self.ttl = None if ttl_seconds is None else float(ttl_seconds)
         self._lock = threading.Lock()
         self._current: ScanJob | None = None
-        self._latest: dict[tuple[str, str, float, int, int], ScanJob] = {}
+        self._latest: dict[tuple[str, str, float, int, int, str], ScanJob] = {}
 
     def _is_fresh(self, job: ScanJob) -> bool:
-        return (
-            job.status == "done"
-            and job.finished_at is not None
-            and time.time() - job.finished_at < self.ttl
-        )
+        if job.status != "done" or job.finished_at is None:
+            return False
+        if self.ttl is None:
+            return True
+        return time.time() - job.finished_at < self.ttl
 
     def status(self) -> dict[str, Any]:
         with self._lock:
@@ -120,12 +134,14 @@ class ScanJobManager:
         offset/slice_size 用于全市场分片：只扫标的池里的一小段，扫完点「扫下一片」推进。
         """
         cfg = config or load_config()
+        settings_key = _settings_fingerprint(cfg, timeframe)
         signature = (
             market,
             timeframe,
             -1.0 if min_score is None else round(float(min_score), 2),
             max(0, int(offset)),
             max(0, int(slice_size)),
+            settings_key,
         )
 
         with self._lock:
@@ -134,10 +150,12 @@ class ScanJobManager:
                 if current.status == "running" and current.signature == signature:
                     return current.snapshot()
                 if current.signature == signature and self._is_fresh(current):
+                    current.cached = True
                     return current.snapshot()
 
             cached = self._latest.get(signature)
             if not refresh and cached is not None and self._is_fresh(cached):
+                cached.cached = True
                 self._current = cached
                 return cached.snapshot()
 
@@ -147,6 +165,7 @@ class ScanJobManager:
                 min_score=min_score,
                 offset=max(0, int(offset)),
                 slice_size=max(0, int(slice_size)),
+                settings_key=settings_key,
             )
             try:
                 pool = load_instruments(cfg, market)
@@ -206,6 +225,7 @@ class ScanJobManager:
                 job.status = "done"
                 job.finished_at = time.time()
                 self._latest[job.signature] = job
+                self._prune_latest()
             if on_done is not None:
                 try:
                     on_done(job)
@@ -217,6 +237,14 @@ class ScanJobManager:
                 job.message = f"扫描失败: {exc}"
                 job.finished_at = time.time()
 
+    def _prune_latest(self) -> None:
+        """结果只留最近 12 份：改设置后旧指纹的缓存会堆起来，留一点就够。"""
+        if len(self._latest) <= 12:
+            return
+        ordered = sorted(self._latest.items(), key=lambda item: item[1].finished_at or 0.0)
+        for key, _ in ordered[: len(self._latest) - 12]:
+            self._latest.pop(key, None)
+
     def last_done(self) -> ScanJob | None:
         """取最近一次成功的扫描，供「写入账本」使用。"""
         with self._lock:
@@ -224,6 +252,17 @@ class ScanJobManager:
             if job is not None and job.status == "done":
                 return job
             return None
+
+
+def _settings_fingerprint(cfg: dict[str, Any], timeframe: str) -> str:
+    """把影响扫描结果的参数压成短指纹，让「改了设置」自动换一份缓存。"""
+    payload = {
+        "params": timeframe_params(cfg, timeframe),
+        "weights": score_weights(cfg),
+        "universe": cfg.get("universe") or {},
+    }
+    raw = json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:10]
 
 
 def _with_min_score(cfg: dict[str, Any], min_score: float | None) -> dict[str, Any]:

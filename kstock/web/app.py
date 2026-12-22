@@ -128,7 +128,8 @@ def create_app(config_path: str | None = None) -> FastAPI:
     candles = TTLCache(ttl_seconds=90.0)
     # T+N 跟踪要拉整段历史，命中一次用久一点，避免每开一次抽屉就重扫全市场
     tracking_candles = TTLCache(ttl_seconds=600.0)
-    jobs = ScanJobManager(ttl_seconds=300.0)
+    # 扫描结果缓存不过期：切周期/切市场直接复用，只有「开始扫描/强制刷新」才重扫覆盖
+    jobs = ScanJobManager(ttl_seconds=None)
     # 回测要拉更长的历史，缓存久一点，避免重复点「开始回测」反复打行情源
     backtest_candles = TTLCache(ttl_seconds=900.0)
     backtests = BacktestJobManager()

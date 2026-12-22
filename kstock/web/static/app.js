@@ -771,9 +771,11 @@ function applyJob(job, cachedAt) {
     state.sliceIndex = Math.floor(job.offset / job.slice_size);
     syncSliceControls(job.universe_total);
   }
-  if (cachedAt) {
-    const time = new Date(cachedAt).toLocaleTimeString('zh-CN', { hour12: false }).slice(0, 5);
-    meta += ` · 缓存结果 ${time}（点「开始扫描」更新）`;
+  // 缓存来源：前端命中（cachedAt）或后端命中（job.cached + cached_at）
+  const cacheStamp = cachedAt || (job.cached && job.cached_at ? job.cached_at * 1000 : 0);
+  if (cacheStamp) {
+    const time = new Date(cacheStamp).toLocaleTimeString('zh-CN', { hour12: false }).slice(0, 5);
+    meta += ` · 缓存结果 ${time}（点「开始扫描」强制更新）`;
   }
   el('scanMeta').textContent = meta;
 
@@ -788,9 +790,9 @@ function applyJob(job, cachedAt) {
     el('btnNextSlice').title = job.has_more ? '继续扫全市场的下一片' : '已经是最后一片';
   }
 
-  if (job.status === 'done' && !cachedAt) {
+  if (job.status === 'done') {
     const key = jobCacheKey(job.market, job.timeframe, job.slice_size, Math.floor((job.offset || 0) / (job.slice_size || 1)));
-    state.jobCache.set(key, { ...job, cachedAt: Date.now() });
+    state.jobCache.set(key, { ...job, cachedAt: cacheStamp || Date.now() });
   }
 }
 
@@ -1763,6 +1765,8 @@ async function saveSettings() {
       body: JSON.stringify(collectSettings()),
     });
     el('settingsMeta').textContent = result.message;
+    // 改了扫描参数，旧结果不再可信：清掉前端缓存，下次扫描/切周期会拿新结果
+    state.jobCache.clear();
     toast(result.message);
   } catch (err) {
     el('settingsMeta').textContent = `保存失败：${err.message}`;
@@ -1942,7 +1946,7 @@ async function init() {
   });
   updateSortMarks();
 
-  el('btnScan').addEventListener('click', () => startScan(false));
+  el('btnScan').addEventListener('click', () => startScan(true));
   el('btnRefresh').addEventListener('click', () => startScan(true));
   el('btnSave').addEventListener('click', async () => {
     try {

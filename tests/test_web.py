@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import time
+
 from kstock import config as config_module
-from kstock.config import load_config, settings_view
+from kstock.config import DEFAULTS, load_config, settings_view
+from kstock.core.models import Instrument
+from kstock.web import jobs as jobs_module
 from kstock.web.app import SettingsRequest, create_app
 from kstock.web.cache import TTLCache
 
@@ -36,6 +40,92 @@ def test_settings_restart_flag_is_false(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(config_module, "USER_CONFIG_PATH", tmp_path / "local.yaml")
     create_app()
     assert settings_view(load_config())["restart_required"] is False
+
+
+def test_scan_cache_reuse_and_force(monkeypatch) -> None:
+    """切周期/切市场复用缓存；点「开始扫描」(refresh=True) 强制重扫并覆盖缓存。"""
+    calls: list[int] = []
+
+    class _Report:
+        signals: list = []
+        errors: list = []
+
+        def sorted_signals(self) -> list:
+            return []
+
+    monkeypatch.setattr(
+        jobs_module,
+        "load_instruments",
+        lambda cfg, market: [
+            Instrument(
+                symbol="AAA", name="AAA", asset_class="us", source="yfinance", source_symbol="AAA"
+            )
+        ],
+    )
+
+    def fake_scan(**kwargs):
+        calls.append(1)
+        return _Report()
+
+    monkeypatch.setattr(jobs_module, "scan_market", fake_scan)
+
+    def wait(manager: "jobs_module.ScanJobManager") -> dict:
+        deadline = time.time() + 5.0
+        while time.time() < deadline:
+            snapshot = manager.status()
+            if snapshot["status"] != "running":
+                return snapshot
+            time.sleep(0.02)
+        raise AssertionError("扫描任务超时")
+
+    cfg = {"scan": dict(DEFAULTS["scan"])}
+    manager = jobs_module.ScanJobManager()
+    first = manager.start("us", "1d", config=cfg)
+    wait(manager)
+    assert first["cached"] is False and len(calls) == 1
+
+    # 切周期再切回来：直接复用，不再拉行情
+    again = manager.start("us", "1d", config=cfg)
+    assert again["cached"] is True and again["cached_at"] is not None
+    assert len(calls) == 1
+
+    # 手动「开始扫描」：强制重扫，新结果覆盖缓存
+    forced = manager.start("us", "1d", refresh=True, config=cfg)
+    wait(manager)
+    assert forced["cached"] is False and len(calls) == 2
+    assert manager.start("us", "1d", config=cfg)["cached"] is True
+
+
+def test_scan_cache_invalidated_by_settings(monkeypatch) -> None:
+    """改了扫描参数，旧缓存不能冒充新结果。"""
+    calls: list[int] = []
+
+    class _Report:
+        signals: list = []
+        errors: list = []
+
+        def sorted_signals(self) -> list:
+            return []
+
+    monkeypatch.setattr(
+        jobs_module,
+        "load_instruments",
+        lambda cfg, market: [
+            Instrument(
+                symbol="AAA", name="AAA", asset_class="us", source="yfinance", source_symbol="AAA"
+            )
+        ],
+    )
+    monkeypatch.setattr(jobs_module, "scan_market", lambda **kwargs: (calls.append(1), _Report())[1])
+
+    manager = jobs_module.ScanJobManager()
+    manager.start("us", "1d", config={"scan": dict(DEFAULTS["scan"])})
+    while manager.status()["status"] == "running":
+        time.sleep(0.02)
+    manager.start("us", "1d", config={"scan": {**DEFAULTS["scan"], "range_window": 144}})
+    while manager.status()["status"] == "running":
+        time.sleep(0.02)
+    assert len(calls) == 2
 
 
 def test_cache_clear_drops_everything() -> None:
