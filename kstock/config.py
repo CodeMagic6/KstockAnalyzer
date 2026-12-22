@@ -46,6 +46,9 @@ DEFAULTS: dict[str, Any] = {
         # 顶部镜像：多头涨到区间上沿是否也判「潜在反转」（强制观望）；默认关（实测多为延续）
         "reversal_both_sides": False,
         "chase_bias_limit": 0.10,  # 追单提示阈值：顺势方向离 EMA 快线超过该比例时在理由里标注（不扣分）
+        # 多周期共振：日线方向与高一级周期（周线，由日线重采样得出）相反时的处理
+        "mtf_filter": "off",  # off=不比较 / penalty=减分 / block=强制观望
+        "mtf_penalty": 0.85,  # penalty 模式下逆风单的共振分系数
         # 按波段阶段覆盖风控倍数（回测结论：趋势段放宽止损后期望明显变好；
         # 突破初期放宽反而更差，所以保持原倍数不加成）
         "phase_risk": {
@@ -178,6 +181,7 @@ def _normalize_scan_params(params: dict[str, Any]) -> dict[str, Any]:
         "extended_rsi",
         "reversal_range_pos",
         "chase_bias_limit",
+        "mtf_penalty",
     ):
         out[key] = float(out[key])
     return out
@@ -236,6 +240,8 @@ SETTINGS_SPEC: dict[str, dict[str, Any]] = {
         "reversal_bar_confirm": bool,
         "reversal_both_sides": bool,
         "chase_bias_limit": float,
+        "mtf_filter": str,
+        "mtf_penalty": float,
     },
     "alerts": {
         "enabled": bool,

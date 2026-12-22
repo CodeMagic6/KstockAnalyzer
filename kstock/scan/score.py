@@ -149,6 +149,36 @@ def build_signal(
         elif direction != Direction.NONE.value:
             reasons.append(phase.note)
 
+    # 多周期共振：日线方向与高一级周期（日线看周线）相反 = 逆风，按设置减分或强制观望。
+    # 数据（36 个美股、2 年逐根回放）说明周线方向并不能单独区分单笔好坏：
+    # 做多逆风 +1.18% / 顺风 +1.15%，做空逆风 +0.32% / 顺风 -0.43%，差别都在噪声里，
+    # 所以本项默认关闭（off），只提供开关；打开后「强制观望」能明显压回撤（48%→33%）
+    # 但那是少做单带来的，不能算作周线方向的预测力。
+    mtf_mode = str(params.get("mtf_filter", "off")).lower()
+    mtf_dir = str(getattr(features, "mtf_dir", "none"))
+    mtf_label = str(getattr(features, "mtf_label", "")) or "高周期"
+    mtf_conflict = 0.0
+    if mtf_dir in ("up", "down") and direction != Direction.NONE.value:
+        side_text = "多头" if mtf_dir == "up" else "空头"
+        aligned = (direction == Direction.LONG.value) == (mtf_dir == "up")
+        if aligned:
+            if mtf_mode in ("penalty", "block"):
+                reasons.append(f"多周期共振：{mtf_label}也是{side_text}排列，顺风")
+        else:
+            # 逆风标记与模式无关：即使不干预分数也如实写进字段，界面据此标黄
+            mtf_conflict = 1.0
+            if mtf_mode == "block":
+                reasons.append(
+                    f"多周期逆风：{mtf_label}是{side_text}排列，与本单方向相反，按设置强制观望"
+                )
+                direction = Direction.NONE.value
+            elif mtf_mode == "penalty":
+                mtf_penalty = float(params.get("mtf_penalty", 0.85))
+                score *= mtf_penalty
+                reasons.append(
+                    f"多周期逆风：{mtf_label}是{side_text}排列，共振分 ×{mtf_penalty:g}"
+                )
+
     # 追单风险提示：顺势方向但短线乖离过大（离 EMA20 太远）= 已过冲，追进去容易吃反弹。
     # 只做提示、不扣分：回测里扣 15% 对整体期望没有增益（781→779 笔，平均 0.70%→0.68%），
     # 说明这类信号本身并不系统性更差，但值得在理由里标出来让人/模型多看一眼。
@@ -273,6 +303,9 @@ def build_signal(
         phase_score=phase.score if phase else 0.0,
         phase_note=phase.note if phase else "",
         reversal_side=phase.side if phase else "",
+        mtf_dir=mtf_dir,
+        mtf_label=mtf_label,
+        mtf_conflict=mtf_conflict,
         kdj_k=features.kdj_k,
         kdj_d=features.kdj_d,
         kdj_j=features.kdj_j,

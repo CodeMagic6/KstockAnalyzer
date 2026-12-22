@@ -289,3 +289,45 @@ def test_phase_score_bonus_raises_threshold(params: dict, weights: dict) -> None
     )
     assert signal.direction == Direction.NONE.value
     assert any("加成" in reason for reason in signal.reasons)
+
+
+def test_mtf_off_keeps_score(params: dict, weights: dict) -> None:
+    """默认关闭时不比较、不扣分：只把「逆风」如实写进字段，供界面标黄。"""
+    features = make_features(mtf_dir="down", mtf_label="周线")
+    signal = run(features, params, weights)
+    assert signal.direction == Direction.LONG.value
+    assert signal.score == pytest.approx(run(make_features(), params, weights).score)
+    assert signal.mtf_dir == "down"
+    assert signal.mtf_conflict == 1.0
+    assert not any("多周期逆风" in reason for reason in signal.reasons)
+
+
+def test_mtf_penalty_discounts_counter_trend(params: dict, weights: dict) -> None:
+    """日线做多但周线空头排列：减分模式按系数打折，并记录逆风标记。"""
+    features = make_features(mtf_dir="down", mtf_label="周线")
+    plain = run(features, {**params, "mtf_filter": "off"}, weights)
+    signal = run(features, {**params, "mtf_filter": "penalty", "mtf_penalty": 0.85}, weights)
+    assert signal.direction == Direction.LONG.value
+    assert signal.score == pytest.approx(plain.score * 0.85, rel=1e-2)
+    assert signal.mtf_conflict == 1.0
+    assert signal.mtf_label == "周线"
+    assert any("多周期逆风" in reason for reason in signal.reasons)
+
+
+def test_mtf_block_forces_watch(params: dict, weights: dict) -> None:
+    """强制观望模式：逆风单直接不给方向。"""
+    features = make_features(mtf_dir="down", mtf_label="周线")
+    signal = run(features, {**params, "mtf_filter": "block"}, weights)
+    assert signal.direction == Direction.NONE.value
+    assert signal.mtf_conflict == 1.0
+    assert any("强制观望" in reason for reason in signal.reasons)
+
+
+def test_mtf_aligned_is_not_penalized(params: dict, weights: dict) -> None:
+    """周线与日线同向：不加也不减，只写一条顺风理由。"""
+    features = make_features(mtf_dir="up", mtf_label="周线")
+    plain = run(features, {**params, "mtf_filter": "off"}, weights)
+    signal = run(features, {**params, "mtf_filter": "penalty"}, weights)
+    assert signal.score == pytest.approx(plain.score)
+    assert signal.mtf_conflict == 0.0
+    assert any("顺风" in reason for reason in signal.reasons)

@@ -303,6 +303,7 @@ def format_facts(signal: dict[str, Any]) -> str:
         f"最后一根 K 线：{bar_text}　实体 {_pct(signal.get('body_ratio'))}　"
         f"下影 {_pct(signal.get('lower_wick'))}　上影 {_pct(signal.get('upper_wick'))}",
         f"摆动结构：{_structure_text(signal)}（只作参考，不参与打分）",
+        f"高一级周期：{_mtf_text(signal)}",
     ]
     if signal.get("phase_note"):
         lines.append(f"规则对阶段的备注：{signal['phase_note']}")
@@ -390,6 +391,26 @@ def _structure_text(signal: dict[str, Any]) -> str:
     except (TypeError, ValueError):
         pass
     return "、".join(parts) if parts else "无明显结构信号"
+
+
+def _mtf_text(signal: dict[str, Any]) -> str:
+    """高一级周期方向的一行摘要（日线看周线，周线由日线重采样）。"""
+    direction = str(signal.get("mtf_dir") or "none")
+    label = str(signal.get("mtf_label") or "高周期")
+    if direction == "up":
+        text = f"{label} EMA20/50 多头排列"
+    elif direction == "down":
+        text = f"{label} EMA20/50 空头排列"
+    else:
+        return "无高周期数据（周期过长或历史太短），本项不参与判断"
+    try:
+        if float(signal.get("mtf_conflict") or 0.0) >= 0.5:
+            text += "，与本单方向相反（逆风）"
+        elif str(signal.get("direction") or "none") != "none":
+            text += "，与本单方向一致（顺风）"
+    except (TypeError, ValueError):
+        pass
+    return text
 
 
 def _pct_signed(value: Any) -> str:

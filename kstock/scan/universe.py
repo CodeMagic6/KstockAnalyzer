@@ -46,7 +46,7 @@ def scan_symbol(
 ) -> Signal:
     adapter = get_adapter(instrument)
     df = adapter.fetch_ohlcv(instrument, timeframe, params["lookback"])
-    features = compute_features(df, params)
+    features = compute_features(df, params, timeframe)
     regime_result = classify(features, params)
     phase_result = classify_phase(df, features, params)
     return build_signal(

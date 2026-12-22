@@ -408,6 +408,10 @@ thead th .arrow { color: var(--amber); font-size: 9px; margin-left: 3px; }
 .tag.phase-reversal { background: rgba(171, 130, 255, .14); color: #b99cff; border-color: rgba(171, 130, 255, .42); }
 .tag.phase-none { background: rgba(138, 143, 152, .1); color: var(--muted); border-color: rgba(138, 143, 152, .28); }
 
+/* 高一级周期方向：顺风低调、逆风提示色（日线看周线） */
+.tag.mtf-ok { background: rgba(138, 143, 152, .1); color: var(--muted); border-color: rgba(138, 143, 152, .28); }
+.tag.mtf-bad { background: rgba(232, 179, 74, .13); color: var(--amber); border-color: rgba(232, 179, 74, .38); }
+
 /* ---------- 主体 ---------- */
 main {
   flex: 1;

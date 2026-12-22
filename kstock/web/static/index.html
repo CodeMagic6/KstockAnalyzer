@@ -369,6 +369,25 @@
       </fieldset>
 
       <fieldset>
+        <legend>多周期共振（高一级周期方向）</legend>
+        <div class="set-grid">
+          <label title="日线看周线（周线由日线重采样，只认已收完的周）；小周期按 4 倍聚合成高一级周期。off 只显示方向、不干预分数">逆风处理
+            <select id="setMtfFilter">
+              <option value="off">不比较（只显示方向）</option>
+              <option value="penalty">减分</option>
+              <option value="block">强制观望</option>
+            </select>
+          </label>
+          <label title="减分模式：逆风单的共振分 × 该系数（0.85 = 打 85 折）">逆风减分系数 <input id="setMtfPenalty" type="number" min="0.3" max="1" step="0.05" /></label>
+          <div class="set-note">
+            <b>多周期逆风</b>：本单方向与高一级周期 EMA20/50 排列相反（日线做多但周线空头排列，反之亦然）。
+            减分按系数打折；强制观望直接降为「观察、不给方向」。实测周线方向并不能单独区分单笔好坏（做多逆风 +1.18% / 顺风 +1.15%，做空逆风 +0.32% / 顺风 -0.43%），
+            打开强制观望能压回撤（48%→33%）但平均每笔只从 +0.74% 抬到 +0.96%，代价是少做 36% 的单，所以默认「不比较」。
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset>
         <legend>按阶段风控（止损/止盈 ATR 倍数 · 分数加成）</legend>
         <div class="set-risk">
           <div class="risk-head"><span>阶段</span><span>止损</span><span>止盈</span><span>分数加成</span></div>

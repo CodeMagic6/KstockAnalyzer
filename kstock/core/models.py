@@ -133,6 +133,10 @@ class Signal:
     phase_score: float = 0.0
     phase_note: str = ""
     reversal_side: str = ""  # 反转方向：bottom=底部止跌，top=顶部滞涨
+    # 多周期共振：高一级周期方向（日线看周线，周线由日线重采样）
+    mtf_dir: str = "none"  # up / down / none
+    mtf_label: str = ""  # 中文名：周线 / 4小时线
+    mtf_conflict: float = 0.0  # 1=本单方向与高一级周期相反（逆风）
     # 摆动结构（提示用，不参与打分）
     higher_low: float = 0.0
     divergence: str = "none"  # 底背离：rsi / macd / none
@@ -188,6 +192,7 @@ class Signal:
             "low20_break",
             "range_pos",
             "bias_fast",
+            "mtf_conflict",
             "bar_bull",
             "body_ratio",
             "lower_wick",

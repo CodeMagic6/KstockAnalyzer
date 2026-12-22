@@ -361,7 +361,7 @@ def create_app(config_path: str | None = None) -> FastAPI:
         timeframe: str,
     ) -> dict[str, Any]:
         """在完整历史上算因子与信号，避免 EMA200 因显示区间过短算不出来。"""
-        features = compute_features(full, tf_params)
+        features = compute_features(full, tf_params, timeframe)
         regime = classify(features, tf_params)
         phase = classify_phase(full, features, tf_params)
         return build_signal(

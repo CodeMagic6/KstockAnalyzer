@@ -11,6 +11,7 @@ from kstock.scan.factors import (
     atr,
     compute_features,
     donchian,
+    higher_timeframe_bias,
     percentile_rank,
     rsi,
 )
@@ -106,3 +107,50 @@ def test_compute_features_insufficient_data(params: dict) -> None:
     )
     with pytest.raises(DataUnavailable):
         compute_features(short_df, params)
+
+
+def _weekly_frame(weeks: int, step: float, tail: float | None = None) -> pd.DataFrame:
+    """构造按周排列的日线：每周 5 个交易日（周一到周五），方便验证周线重采样。
+
+    tail 给定时，最后再追加 3 天（当周还没收完）按该日涨跌幅走。
+    """
+    closes: list[float] = []
+    price = 100.0
+    for _ in range(weeks * 5):
+        price *= step
+        closes.append(price)
+    if tail is not None:
+        for _ in range(3):
+            price *= tail
+            closes.append(price)
+    index = pd.bdate_range("2020-01-06", periods=len(closes))  # 2020-01-06 是周一
+    close = pd.Series(np.asarray(closes, dtype="float64"), index=index)
+    return pd.DataFrame(
+        {
+            "open": close.shift(1).fillna(close.iloc[0]),
+            "high": close * 1.001,
+            "low": close * 0.999,
+            "close": close,
+            "volume": pd.Series(1_000_000.0, index=index),
+        }
+    )
+
+
+def test_higher_timeframe_bias_follows_weekly_ema() -> None:
+    """周线由日线重采样：单边上涨给 up，单边下跌给 down，周期太长或太短给 none。"""
+    up = _weekly_frame(80, 1.004)
+    down = _weekly_frame(80, 0.996)
+    assert higher_timeframe_bias(up, "1d")[0].iloc[-1] == "up"
+    assert higher_timeframe_bias(down, "1d")[0].iloc[-1] == "down"
+    # 历史不够（周线根数不足）或没有高一级周期时不猜方向
+    assert higher_timeframe_bias(up.tail(200), "1d")[0].iloc[-1] == "none"
+    assert higher_timeframe_bias(up, "1mo")[0].iloc[-1] == "none"
+
+
+def test_higher_timeframe_bias_ignores_unfinished_week() -> None:
+    """当周还没收完：方向必须停在上周，不能把本周的暴跌算进去。"""
+    frame = _weekly_frame(80, 1.004, tail=0.90)
+    bias, label = higher_timeframe_bias(frame, "1d")
+    assert label == "周线"
+    # 最后三天属于未收完的一周，用的仍是上周（收完的那周）的多头排列
+    assert set(bias.iloc[-3:]) == {"up"}

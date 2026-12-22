@@ -116,6 +116,54 @@ def percentile_rank(series: pd.Series, window: int = 252) -> float:
     return float((window_data <= window_data.iloc[-1]).mean())
 
 
+# 高一级周期：直接从当前周期重采样合成，不用再拉一份行情
+HIGHER_RULES: dict[str, str] = {
+    "15m": "1h",
+    "30m": "4h",
+    "1h": "4h",
+    "4h": "1D",
+    "1d": "W-FRI",  # 日线看周线
+}
+HIGHER_LABELS: dict[str, str] = {
+    "15m": "小时线",
+    "30m": "4小时线",
+    "1h": "4小时线",
+    "4h": "日线",
+    "1d": "周线",
+}
+
+
+def higher_timeframe_bias(
+    df: pd.DataFrame, timeframe: str | None, fast: int = 20, slow: int = 50
+) -> tuple[pd.Series, str]:
+    """重采样出高一级周期，返回（逐根对齐的方向 up/down/none，中文标签）。
+
+    只认「已经收完」的高周期 K 线：高周期那根的结束时间不能晚于当前这根。
+    所以日线在周三看到的是上周的方向，周五收盘才用当周（含当根）的方向——
+    和回测里「第 i 根只用 i 之前的信息」口径一致。
+    高周期根数不足时给 none，调用方不做任何加减分。
+    """
+    empty = pd.Series("none", index=df.index, dtype=object)
+    rule = HIGHER_RULES.get(str(timeframe or ""))
+    if not rule or not isinstance(df.index, pd.DatetimeIndex):
+        return empty, ""
+    label = HIGHER_LABELS.get(str(timeframe), "高周期")
+    bars = df.resample(rule).agg(
+        {"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"}
+    ).dropna(subset=["close"])
+    if len(bars) < slow + 5:
+        return empty, label
+    direction = pd.Series(
+        np.where(ema(bars["close"], fast) > ema(bars["close"], slow), "up", "down"),
+        index=bars.index,
+        dtype=object,
+    )
+    # 开局几根高周期均线还没站稳，标 none，免得用半成品方向去扣分
+    direction.iloc[:slow] = "none"
+    aligned = direction.reindex(direction.index.union(df.index)).ffill().reindex(df.index)
+    return aligned.fillna("none").astype(object), label
+
+
 def _collapse_pivots(
     indices: list[int], values: np.ndarray, keep_min: bool, gap: int
 ) -> list[int]:
@@ -188,6 +236,9 @@ class Features:
     swing_low: float = 0.0  # 最近一个已确认摆动低点价格
     swing_high: float = 0.0  # 最近一个已确认摆动高点价格
     bias_fast: float = 0.0  # 现价相对 EMA 快线的乖离（小数，-0.11 = 低于 EMA20 11%）
+    # 高一级周期方向（日线看周线，周线由日线重采样）：up / down / none
+    mtf_dir: str = "none"
+    mtf_label: str = ""  # 高一级周期的中文名：周线 / 4小时线 / 日线
     # 最后一根 K 线的形态：阴阳与影线占比（都是相对当根振幅的小数）
     bar_bull: float = 0.5  # 1=阳线（收>开），0=阴线
     body_ratio: float = 0.0  # 实体 / 振幅
@@ -198,7 +249,9 @@ class Features:
         return asdict(self)
 
 
-def compute_features(df: pd.DataFrame, params: dict[str, Any]) -> Features:
+def compute_features(
+    df: pd.DataFrame, params: dict[str, Any], timeframe: str | None = None
+) -> Features:
     """把 OHLCV 压成一行因子快照。数据不足时抛 DataUnavailable。"""
     needed = max(params["ema_trend"], params["donchian_window"], params["adx_window"]) + 5
     if len(df) < needed:
@@ -286,6 +339,9 @@ def compute_features(df: pd.DataFrame, params: dict[str, Any]) -> Features:
     else:
         body_ratio = lower_wick = upper_wick = 0.0
 
+    # 高一级周期方向：日线 -> 周线（重采样，只认已收完的周）
+    mtf_series, mtf_label = higher_timeframe_bias(df, timeframe or params.get("timeframe"))
+
     return Features(
         bars=len(df),
         close=close_last,
@@ -324,4 +380,6 @@ def compute_features(df: pd.DataFrame, params: dict[str, Any]) -> Features:
         failed_breakdown=failed_breakdown,
         swing_low=float(df["low"].iloc[swing_lows[-1]]) if swing_lows else 0.0,
         swing_high=float(df["high"].iloc[swing_highs[-1]]) if swing_highs else 0.0,
+        mtf_dir=str(mtf_series.iloc[-1]),
+        mtf_label=mtf_label,
     )

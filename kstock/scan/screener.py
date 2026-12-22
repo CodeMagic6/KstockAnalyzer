@@ -40,6 +40,8 @@ FIELDS: dict[str, str] = {
     "upper_wick": "最后一根 K 线：上影 / 振幅（0~1）",
     "phase": '阶段：base / breakout / trend / extended / reversal',
     "reversal_side": "反转方向：bottom=底部止跌 / top=顶部滞涨（仅潜在反转有值）",
+    "mtf_dir": "高一级周期方向：up / down / none（日线看周线，周线由日线重采样 EMA20/50）",
+    "mtf_conflict": "本单方向与高一级周期相反（逆风单）=1；只标记，是否扣分看「逆风处理」设置",
     "divergence": '底背离：rsi / macd / none（摆动低点走低但指标抬高）',
     "failed_breakdown": "近 10 根内跌破前低又收回（假破）=1",
     "higher_low": "最近两个摆动低点抬高=1",

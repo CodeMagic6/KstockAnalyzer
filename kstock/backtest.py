@@ -27,6 +27,7 @@ from .scan.factors import (
     atr,
     donchian,
     ema,
+    higher_timeframe_bias,
     kdj,
     macd,
     normalized_slope,
@@ -110,9 +111,11 @@ class SeriesBundle:
     kdj_k: pd.Series
     kdj_d: pd.Series
     kdj_j: pd.Series
+    mtf_dir: pd.Series  # 高一级周期方向（up/down/none），逐根对齐好直接用
+    mtf_label: str = ""
 
 
-def prepare(df: pd.DataFrame, params: dict[str, Any]) -> SeriesBundle:
+def prepare(df: pd.DataFrame, params: dict[str, Any], timeframe: str = "1d") -> SeriesBundle:
     """把整段行情压成指标序列（全部因果计算，不含未来数据）。"""
     close = df["close"]
     ema_slow = ema(close, int(params["ema_slow"]))
@@ -120,6 +123,7 @@ def prepare(df: pd.DataFrame, params: dict[str, Any]) -> SeriesBundle:
     upper, lower = donchian(df, int(params["donchian_window"]))
     _, macd_hist = macd(close)
     k_val, d_val, j_val = kdj(df)
+    mtf_dir, mtf_label = higher_timeframe_bias(df, timeframe)
     return SeriesBundle(
         ema_fast=ema(close, int(params["ema_fast"])),
         ema_slow=ema_slow,
@@ -136,6 +140,8 @@ def prepare(df: pd.DataFrame, params: dict[str, Any]) -> SeriesBundle:
         kdj_k=k_val,
         kdj_d=d_val,
         kdj_j=j_val,
+        mtf_dir=mtf_dir,
+        mtf_label=mtf_label,
     )
 
 
@@ -213,6 +219,8 @@ def features_at(
         body_ratio=body_ratio,
         lower_wick=lower_wick,
         upper_wick=upper_wick,
+        mtf_dir=str(bundle.mtf_dir.iloc[i]),
+        mtf_label=bundle.mtf_label,
     )
 
 
@@ -245,7 +253,7 @@ def replay_symbol(
     if len(df) <= warmup + 1:
         raise DataUnavailable(f"K 线不足：回测需要至少 {warmup + 2} 根，实际 {len(df)} 根")
 
-    bundle = prepare(df, params)
+    bundle = prepare(df, params, timeframe)
     n = len(df)
     start = warmup
     if max_bars > 0:

@@ -496,6 +496,18 @@ function directionTag(direction) {
   return `<span class="tag ${direction}">${DIR_LABEL[direction] || direction}</span>`;
 }
 
+// 高一级周期方向标签：日线看周线（周线由日线重采样），逆风时标橙色
+function mtfTag(signal) {
+  const dir = signal && signal.mtf_dir;
+  if (!dir || dir === 'none') return '';
+  const label = signal.mtf_label || '高周期';
+  const word = dir === 'up' ? '多头' : '空头';
+  const cls = signal.mtf_conflict ? 'mtf-bad' : 'mtf-ok';
+  const suffix = signal.mtf_conflict ? '，与本单方向相反（逆风）' : '';
+  const title = `${label} EMA20/50 ${word}排列${suffix}`;
+  return `<span class="tag ${cls}" title="${title}">${label}${dir === 'up' ? '↑' : '↓'}</span>`;
+}
+
 function sortValue(signal, key) {
   if (key === 'phase') return signal.phase_score || 0;
   if (key === 'asset_class') return MARKET_LABEL[signal.asset_class] || signal.asset_class;
@@ -552,7 +564,7 @@ function renderTable(signals) {
       <td class="muted">${MARKET_LABEL[s.asset_class] || s.asset_class}</td>
       <td>${directionTag(s.direction)}</td>
       <td class="num"><span class="score-bar"><i style="width:${Math.max(2, s.score * 0.28)}px;background:${color}"></i>${s.score.toFixed(1)}</span></td>
-      <td><span class="tag phase-${s.phase || 'none'}" title="${phaseTitle}">${phaseLabel}</span></td>
+      <td><span class="tag phase-${s.phase || 'none'}" title="${phaseTitle}">${phaseLabel}</span>${mtfTag(s)}</td>
       <td class="regime">${REGIME_LABEL[s.regime] || s.regime}</td>
       <td class="num">${fmtNum(s.price)}</td>
       <td class="num" style="color:#ef5350">${s.direction === 'none' ? '—' : fmtNum(s.stop_loss)}</td>
@@ -609,6 +621,7 @@ function renderSignalCard(data) {
       ${directionTag(s.direction)}
       <span class="sc-score" style="color:${color}">${s.score.toFixed(1)}</span>
       ${phaseTag}
+      ${mtfTag(s)}
       <span class="regime">${REGIME_LABEL[s.regime] || s.regime} · ADX ${s.adx.toFixed(1)} · ATR ${(s.atr_pct * 100).toFixed(2)}%</span>
       <span class="muted">${MARKET_LABEL[data.asset_class] || data.asset_class} · ${data.timeframe} · ${data.source}</span>
     </div>
@@ -1613,6 +1626,8 @@ function fillSettings(data) {
   el('setReversalBarConfirm').checked = !!scan.reversal_bar_confirm;
   el('setReversalBothSides').checked = !!scan.reversal_both_sides;
   el('setChaseBiasLimit').value = scan.chase_bias_limit ?? 0.1;
+  el('setMtfFilter').value = scan.mtf_filter || 'off';
+  el('setMtfPenalty').value = scan.mtf_penalty ?? 0.85;
 
   // 按阶段风控：五个阶段各自的止损/止盈倍数与分数加成
   const risk = data.phase_risk || {};
@@ -1717,6 +1732,8 @@ function collectSettings() {
       reversal_bar_confirm: el('setReversalBarConfirm').checked,
       reversal_both_sides: el('setReversalBothSides').checked,
       chase_bias_limit: numValue('setChaseBiasLimit'),
+      mtf_filter: el('setMtfFilter').value,
+      mtf_penalty: numValue('setMtfPenalty'),
     },
     phase_risk: {
       base: riskEntry('Base'),
