@@ -280,6 +280,11 @@ def format_facts(signal: dict[str, Any]) -> str:
     direction = DIRECTION_LABEL.get(str(signal.get("direction")), str(signal.get("direction")))
     phase = signal.get("phase_label") or PHASE_LABEL.get(str(signal.get("phase")), "—")
     regime = REGIME_LABEL.get(str(signal.get("regime")), str(signal.get("regime") or "—"))
+    bar_bull = signal.get("bar_bull")
+    try:
+        bar_text = "—" if bar_bull is None else ("阳线" if float(bar_bull) >= 0.5 else "阴线")
+    except (TypeError, ValueError):
+        bar_text = "—"
     lines = [
         f"标的：{signal.get('symbol')}（{signal.get('name') or '未命名'}，{signal.get('asset_class') or '—'}）",
         f"周期：{signal.get('timeframe')}　方向：{direction}　共振分：{_num(signal.get('score'), 1)}",
@@ -295,6 +300,8 @@ def format_facts(signal: dict[str, Any]) -> str:
         "（收盘口径，0 表示这根没有创新高/新低，不是字段缺失）",
         f"近 N 根区间位置：{_pct(signal.get('range_pos'))}（0=贴近区间前低，1=贴近前高）　"
         f"短线乖离（相对 EMA 快线）：{_pct_signed(signal.get('bias_fast'))}",
+        f"最后一根 K 线：{bar_text}　实体 {_pct(signal.get('body_ratio'))}　"
+        f"下影 {_pct(signal.get('lower_wick'))}　上影 {_pct(signal.get('upper_wick'))}",
     ]
     if signal.get("phase_note"):
         lines.append(f"规则对阶段的备注：{signal['phase_note']}")

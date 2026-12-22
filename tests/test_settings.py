@@ -126,6 +126,14 @@ def test_auto_push_flag_roundtrip(local_path) -> None:
     assert view["enabled"] is True and view["auto_push"] is False
 
 
+def test_reversal_bar_confirm_roundtrip(local_path) -> None:
+    """「反转需 K 线确认」是一个开关，默认关。"""
+    assert DEFAULTS["scan"]["reversal_bar_confirm"] is False
+    save_settings({"scan": {"reversal_bar_confirm": True}})
+    assert load_config()["scan"]["reversal_bar_confirm"] is True
+    assert settings_view(load_config())["scan"]["reversal_bar_confirm"] is True
+
+
 def test_alert_phase_filter_roundtrip(local_path) -> None:
     """告警只推选中阶段；留空表示全部。"""
     save_settings({"alerts": {"phases": ["reversal", "base"]}})

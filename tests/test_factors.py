@@ -59,6 +59,11 @@ def test_compute_features_uptrend(uptrend_df: pd.DataFrame, params: dict) -> Non
     assert features.atr_pct > 0
     assert features.donchian_upper > features.donchian_lower
     assert features.bias_fast > 0  # 单边上涨，现价站在 EMA20 之上
+    assert features.bar_bull == 1.0  # 单边上涨，最后一根收阳
+    assert 0.0 <= features.body_ratio <= 1.0
+    assert features.lower_wick >= 0.0 and features.upper_wick >= 0.0
+    # 实体 + 上下影 = 振幅
+    assert features.body_ratio + features.lower_wick + features.upper_wick <= 1.0001
 
 
 def _range_frame(closes: np.ndarray) -> pd.DataFrame:

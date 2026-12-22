@@ -169,6 +169,15 @@ def features_at(
     range_low = float(df["low"].iloc[max(0, i - range_window + 1) : i + 1].min())
     range_span = range_high - range_low
     range_pos = (close - range_low) / range_span if range_span > 0 else 0.5
+    last_open = float(df["open"].iloc[i])
+    bar_range = float(df["high"].iloc[i]) - float(df["low"].iloc[i])
+    bar_bull = 1.0 if close > last_open else 0.0
+    if bar_range > 0:
+        body_ratio = abs(close - last_open) / bar_range
+        lower_wick = (min(last_open, close) - float(df["low"].iloc[i])) / bar_range
+        upper_wick = (float(df["high"].iloc[i]) - max(last_open, close)) / bar_range
+    else:
+        body_ratio = lower_wick = upper_wick = 0.0
 
     def value(series: pd.Series) -> float:
         return float(series.iloc[i])
@@ -200,6 +209,10 @@ def features_at(
         low20_break=1.0 if close <= prev_low20 else 0.0,
         range_pos=max(0.0, min(1.0, range_pos)),
         bias_fast=close / value(bundle.ema_fast) - 1.0 if value(bundle.ema_fast) else 0.0,
+        bar_bull=bar_bull,
+        body_ratio=body_ratio,
+        lower_wick=lower_wick,
+        upper_wick=upper_wick,
     )
 
 

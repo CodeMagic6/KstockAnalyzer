@@ -146,16 +146,38 @@ def classify_phase(df: pd.DataFrame, features: Features, params: dict[str, Any])
     range_pos = float(getattr(features, "range_pos", 0.5))
     reversal_pos = float(params.get("reversal_range_pos", 0.2))
     range_window = int(params.get("range_window", 120))
-    if reversal_pos > 0 and features.ema_fast < features.ema_slow and range_pos <= reversal_pos:
+    # 可选开关：把最后一根 K 线纳入判定——底部要阳线止跌，多头回落到下沿要阴线确认走弱。
+    # 默认关闭：回测里「贴下沿」这一条本身已经足够，加 K 线条件反而会漏掉一部分样本。
+    bar_confirm = bool(params.get("reversal_bar_confirm", False))
+    bar_bull = float(getattr(features, "bar_bull", 0.5))
+    bottom_ok = (not bar_confirm) or bar_bull >= 0.5
+    bearish_ok = (not bar_confirm) or bar_bull < 0.5
+    bar_note = ""
+    if bar_confirm:
+        body = float(getattr(features, "body_ratio", 0.0))
+        bar_note = (
+            f"最后一根收阳（实体 {body:.0%}），出现止跌 K 线"
+            if bar_bull >= 0.5
+            else f"最后一根收阴（实体 {body:.0%}），走弱得到确认"
+        )
+    if (
+        reversal_pos > 0
+        and features.ema_fast < features.ema_slow
+        and range_pos <= reversal_pos
+        and bottom_ok
+    ):
+        reasons = [
+            f"均线仍是空头，但价格落在近 {range_window} 根区间的下沿（位置 {range_pos:.0%}，"
+            f"阈值 {reversal_pos:.0%}）",
+            "该位置历史上更容易出现反弹，继续追空的风险明显偏高",
+        ]
+        if bar_note:
+            reasons.append(bar_note)
         return PhaseResult(
             phase="reversal",
             score=42.0,
             note="潜在反转：已跌到区间下沿，别追空，等放量止跌或收复 EMA20 再评估",
-            reasons=[
-                f"均线仍是空头，但价格落在近 {range_window} 根区间的下沿（位置 {range_pos:.0%}，"
-                f"阈值 {reversal_pos:.0%}）",
-                "该位置历史上更容易出现反弹，继续追空的风险明显偏高",
-            ],
+            reasons=reasons,
         )
 
     # 3) 趋势已走一段：用「离 EMA200 的 ATR 倍数 + RSI 极值」判断是否到末段
@@ -177,15 +199,23 @@ def classify_phase(df: pd.DataFrame, features: Features, params: dict[str, Any])
             reasons=reasons,
         )
 
-    if reversal_pos > 0 and features.ema_fast > features.ema_slow and range_pos <= reversal_pos:
+    if (
+        reversal_pos > 0
+        and features.ema_fast > features.ema_slow
+        and range_pos <= reversal_pos
+        and bearish_ok
+    ):
+        reasons = [
+            f"均线仍多头，但价格已跌到近 {range_window} 根区间下沿（位置 {range_pos:.0%}）",
+            "该位置后续表现历史上偏弱，不宜按「趋势中段」对待",
+        ]
+        if bar_note:
+            reasons.append(bar_note)
         return PhaseResult(
             phase="trend",
             score=35.0,
             note="趋势已回落至区间下沿，趋势可能失效，等重新站上 EMA20 再评估",
-            reasons=[
-                f"均线仍多头，但价格已跌到近 {range_window} 根区间下沿（位置 {range_pos:.0%}）",
-                "该位置后续表现历史上偏弱，不宜按「趋势中段」对待",
-            ],
+            reasons=reasons,
         )
 
     return PhaseResult(

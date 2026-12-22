@@ -283,4 +283,8 @@ def build_signal(
         low20_break=features.low20_break,
         range_pos=features.range_pos,
         bias_fast=features.bias_fast,
+        bar_bull=features.bar_bull,
+        body_ratio=features.body_ratio,
+        lower_wick=features.lower_wick,
+        upper_wick=features.upper_wick,
     )

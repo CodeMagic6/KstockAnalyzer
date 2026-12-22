@@ -147,6 +147,11 @@ class Features:
     low20_break: float = 0.0  # 收盘破 20 根新低=1
     range_pos: float = 0.5  # 近 N 根区间位置：0=下沿（贴近前低），1=上沿（贴近前高）
     bias_fast: float = 0.0  # 现价相对 EMA 快线的乖离（小数，-0.11 = 低于 EMA20 11%）
+    # 最后一根 K 线的形态：阴阳与影线占比（都是相对当根振幅的小数）
+    bar_bull: float = 0.5  # 1=阳线（收>开），0=阴线
+    body_ratio: float = 0.0  # 实体 / 振幅
+    lower_wick: float = 0.0  # 下影 / 振幅
+    upper_wick: float = 0.0  # 上影 / 振幅
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -197,6 +202,18 @@ def compute_features(df: pd.DataFrame, params: dict[str, Any]) -> Features:
     range_low = float(tail["low"].min())
     span = range_high - range_low
     range_pos = (close_last - range_low) / span if span > 0 else 0.5
+    # 最后一根 K 线的OHLC形态：判断是止跌阳线/滞涨阴线还是长影线
+    last_open = float(df["open"].iloc[-1])
+    last_high = float(df["high"].iloc[-1])
+    last_low = float(df["low"].iloc[-1])
+    bar_range = last_high - last_low
+    bar_bull = 1.0 if close_last > last_open else 0.0
+    if bar_range > 0:
+        body_ratio = abs(close_last - last_open) / bar_range
+        lower_wick = (min(last_open, close_last) - last_low) / bar_range
+        upper_wick = (last_high - max(last_open, close_last)) / bar_range
+    else:
+        body_ratio = lower_wick = upper_wick = 0.0
 
     return Features(
         bars=len(df),
@@ -227,4 +244,8 @@ def compute_features(df: pd.DataFrame, params: dict[str, Any]) -> Features:
         low20_break=1.0 if close_last <= prev_low20 else 0.0,
         range_pos=max(0.0, min(1.0, range_pos)),
         bias_fast=close_last / values["ema_fast"] - 1.0 if values["ema_fast"] else 0.0,
+        bar_bull=bar_bull,
+        body_ratio=body_ratio,
+        lower_wick=lower_wick,
+        upper_wick=upper_wick,
     )

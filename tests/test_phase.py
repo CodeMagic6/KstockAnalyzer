@@ -152,6 +152,54 @@ def test_downtrend_at_range_low_is_reversal(params: dict) -> None:
     assert any("下沿" in reason for reason in result.reasons)
 
 
+def test_reversal_needs_bull_bar_when_switch_on(params: dict) -> None:
+    """开关打开后：贴下沿但最后一根收阴 → 不算潜在反转；改成收阳才算。"""
+    rng = np.random.default_rng(5)
+    steps = np.full(320, -0.004) + rng.normal(0.0, 0.001, 320)
+    closes = 100.0 * np.cumprod(1.0 + steps)
+    on = {**params, "reversal_bar_confirm": True}
+
+    bearish_frame = _frame(closes)  # 连跌收阴
+    bearish = classify_phase(bearish_frame, compute_features(bearish_frame, on), on)
+    assert bearish.phase != "reversal"
+
+    closes[-1] = closes[-2] * 1.01  # 最后一根改成收阳
+    bullish_frame = _frame(closes)
+    bullish = classify_phase(bullish_frame, compute_features(bullish_frame, on), on)
+    assert bullish.phase == "reversal"
+    assert any("止跌 K 线" in reason for reason in bullish.reasons)
+
+
+def test_uptrend_low_downgrade_can_require_bear_bar(params: dict) -> None:
+    """多头回落到下沿：开关打开后，只有收阴才把阶段分压到 35。"""
+    frame = _frame(np.linspace(100.0, 110.0, 30))
+    base = dict(
+        bars=30,
+        close=100.2,
+        ema_fast=105.0,
+        ema_slow=104.0,
+        ema_trend=101.0,
+        rsi=45.0,
+        atr=1.0,
+        atr_pct=0.01,
+        atr_percentile=0.5,
+        adx=22.0,
+        macd_hist=-0.1,
+        donchian_upper=110.0,
+        donchian_lower=100.0,
+        volume_ratio=1.0,
+        slope=0.0005,
+        range_pos=0.05,
+    )
+    on = {**params, "reversal_bar_confirm": True}
+
+    bullish_bar = classify_phase(frame, Features(**base, bar_bull=1.0), on)
+    assert bullish_bar.phase == "trend" and bullish_bar.score >= 50
+
+    bearish_bar = classify_phase(frame, Features(**base, bar_bull=0.0), on)
+    assert bearish_bar.phase == "trend" and bearish_bar.score < 40
+
+
 def test_uptrend_at_range_low_is_downgraded(params: dict) -> None:
     """均线仍多头但价格贴区间下沿：阶段分压低到趋势段下限，提示趋势可能失效。"""
     df = _frame(np.linspace(100.0, 110.0, 30))
