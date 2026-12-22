@@ -9,6 +9,8 @@ from typing import Any
 
 from .config import load_config
 from .core.catalog import available_markets, load_instruments
+from .core.models import DataUnavailable
+from .core.universe_source import DYNAMIC_LABELS, DYNAMIC_MARKETS, slice_instruments
 from .journal import append_signals
 from .scan import ScanReport, scan_market
 
@@ -53,7 +55,18 @@ def _cmd_scan(args: argparse.Namespace) -> int:
     if args.min_score is not None:
         config.setdefault("scan", {})["min_score"] = args.min_score
 
-    report = scan_market(market=args.market, timeframe=args.timeframe, config=config)
+    instruments = load_instruments(config, args.market)
+    if args.limit:
+        instruments, meta = slice_instruments(instruments, args.limit, args.offset)
+        print(
+            f"全市场分片：第 {meta['offset'] // max(1, args.limit) + 1}/{meta['slice_count']} 片"
+            f"（{meta['offset'] + 1}-{meta['offset'] + meta['slice_size']} / 共 {meta['total']}）",
+            file=sys.stderr,
+        )
+
+    report = scan_market(
+        market=args.market, timeframe=args.timeframe, config=config, instruments=instruments
+    )
 
     if args.format == "json":
         print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2))
@@ -78,10 +91,21 @@ def _cmd_scan(args: argparse.Namespace) -> int:
 
 def _cmd_list(args: argparse.Namespace) -> int:
     config = load_config(args.config)
-    for market in available_markets():
-        instruments = load_instruments(config, market)
+    for market in available_markets(include_dynamic=True):
+        try:
+            instruments = load_instruments(config, market)
+        except (ValueError, DataUnavailable) as exc:
+            print(f"{market:<12} 不可用: {exc}")
+            continue
+        if market in DYNAMIC_MARKETS:
+            # 全市场几万个代码刷屏没意义，只给数量与用法
+            print(
+                f"{market:<12} {len(instruments):>5} 个标的（{DYNAMIC_LABELS[market]}，"
+                f"用 --limit/--offset 分片扫描）"
+            )
+            continue
         symbols = ", ".join(item.symbol for item in instruments)
-        print(f"{market:<8} {len(instruments):>2} 个标的: {symbols}")
+        print(f"{market:<12} {len(instruments):>5} 个标的: {symbols}")
     return 0
 
 
@@ -92,7 +116,11 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     scan = sub.add_parser("scan", help="扫描市场并输出信号")
-    scan.add_argument("--market", default="all", help="us/futures/forex/crypto/all")
+    scan.add_argument(
+        "--market",
+        default="all",
+        help="us/futures/forex/crypto/all，或全市场分组 us_all/crypto_major/forex_all",
+    )
     scan.add_argument(
         "--timeframe",
         default=None,
@@ -103,6 +131,8 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("--format", choices=["table", "json"], default="table")
     scan.add_argument("--detail", action="store_true", help="打印信号理由")
     scan.add_argument("--save", action="store_true", help="写入 journal 信号账本")
+    scan.add_argument("--limit", type=int, default=0, help="全市场分组每片扫描的标的数（0 = 不分片）")
+    scan.add_argument("--offset", type=int, default=0, help="分片起始下标，配合 --limit 推进下一片")
     scan.set_defaults(func=_cmd_scan)
 
     listing = sub.add_parser("list", help="列出各市场标的池")

@@ -26,6 +26,9 @@ const state = {
   meta: null,
   market: 'all',
   timeframe: '1d',
+  // 全市场分片：sliceSize 为 0 表示不分片（静态市场分组），sliceIndex 为第几片（从 0 开始）
+  sliceSize: 0,
+  sliceIndex: 0,
   job: null,
   timer: null,
   selected: null,
@@ -672,6 +675,62 @@ function renderLegend(data) {
 
 /* ------------------------------ 扫描流程 ------------------------------ */
 
+/* ------------------------------ 全市场分片 ------------------------------ */
+
+// 每片 100 个：一片大约几十秒，扫完就能看，不会一次把界面拖死
+const SLICE_SIZE = 100;
+
+function marketMeta(key) {
+  return ((state.meta && state.meta.markets) || []).find((m) => m.key === key) || null;
+}
+
+function jobCacheKey(market, timeframe, sliceSize, sliceIndex) {
+  const offset = sliceSize ? sliceIndex * sliceSize : 0;
+  return `${market}|${timeframe}|${sliceSize ? offset : '-'}`;
+}
+
+// totalOverride 用于首次扫描后拿到真实总数，重新生成分片下拉
+function syncSliceControls(totalOverride) {
+  const meta = marketMeta(state.market);
+  const dynamic = !!(meta && meta.dynamic);
+  el('sliceWrap').classList.toggle('hidden', !dynamic);
+  el('btnNextSlice').classList.toggle('hidden', !dynamic);
+  const select = el('sliceIndex');
+  select.innerHTML = '';
+  if (!dynamic) {
+    state.sliceSize = 0;
+    state.sliceIndex = 0;
+    return;
+  }
+
+  state.sliceSize = SLICE_SIZE;
+  const total = totalOverride || meta.count || 0;
+  el('sliceWrap').title = meta.note || '全市场按片扫描';
+  if (!total) {
+    // 清单还没缓存：第一次扫描会先下载清单，拿到总数后再生成完整分片
+    const option = document.createElement('option');
+    option.value = '0';
+    option.textContent = '第 1 片（首次扫描先拉清单）';
+    select.appendChild(option);
+    select.disabled = true;
+    state.sliceIndex = 0;
+    return;
+  }
+
+  select.disabled = false;
+  const pages = Math.max(1, Math.ceil(total / state.sliceSize));
+  state.sliceIndex = Math.min(state.sliceIndex, pages - 1);
+  for (let i = 0; i < pages; i += 1) {
+    const start = i * state.sliceSize + 1;
+    const end = Math.min(total, (i + 1) * state.sliceSize);
+    const option = document.createElement('option');
+    option.value = String(i);
+    option.textContent = `第 ${i + 1}/${pages} 片（${start}-${end} / 共 ${total}）`;
+    select.appendChild(option);
+  }
+  select.value = String(state.sliceIndex);
+}
+
 function applyJob(job, cachedAt) {
   state.job = job;
   const done = job.done || 0;
@@ -686,6 +745,22 @@ function applyJob(job, cachedAt) {
     error: '扫描失败',
   }[job.status] || job.status;
   let meta = `${statusText} · ${job.timeframe}${job.elapsed ? ` · ${job.elapsed}s` : ''}`;
+  if (job.slice_size > 0) {
+    const pages = job.slice_count || 1;
+    const index = Math.floor(job.offset / job.slice_size) + 1;
+    const end = job.offset + job.slice_size;
+    meta += ` · 第 ${index}/${pages} 片（${job.offset + 1}-${end} / 共 ${job.universe_total}）`;
+    // 首次扫描会顺带拉到清单，这里把总数补回市场元信息，分片下拉才能建全
+    const marketInfo = marketMeta(job.market);
+    if (marketInfo && job.universe_total) {
+      marketInfo.count = job.universe_total;
+      if (!marketInfo.note || marketInfo.note.indexOf('尚未') === 0) {
+        marketInfo.note = `清单已缓存 ${job.universe_total} 个标的`;
+      }
+    }
+    state.sliceIndex = Math.floor(job.offset / job.slice_size);
+    syncSliceControls(job.universe_total);
+  }
   if (cachedAt) {
     const time = new Date(cachedAt).toLocaleTimeString('zh-CN', { hour12: false }).slice(0, 5);
     meta += ` · 缓存结果 ${time}（点「开始扫描」更新）`;
@@ -698,14 +773,20 @@ function applyJob(job, cachedAt) {
   const running = job.status === 'running';
   el('btnScan').disabled = running;
   el('btnRefresh').disabled = running;
+  if (job.slice_size > 0) {
+    el('btnNextSlice').disabled = running;
+    el('btnNextSlice').title = job.has_more ? '继续扫全市场的下一片' : '已经是最后一片';
+  }
 
   if (job.status === 'done' && !cachedAt) {
-    state.jobCache.set(`${job.market}|${job.timeframe}`, { ...job, cachedAt: Date.now() });
+    const key = jobCacheKey(job.market, job.timeframe, job.slice_size, Math.floor((job.offset || 0) / (job.slice_size || 1)));
+    state.jobCache.set(key, { ...job, cachedAt: Date.now() });
   }
 }
 
 function restoreCachedJob() {
-  const cached = state.jobCache.get(`${state.market}|${state.timeframe}`);
+  const key = jobCacheKey(state.market, state.timeframe, state.sliceSize, state.sliceIndex);
+  const cached = state.jobCache.get(key);
   if (!cached) return false;
   applyJob(cached, cached.cachedAt);
   return true;
@@ -755,6 +836,8 @@ async function startScan(refresh) {
         timeframe: state.timeframe,
         min_score: parseFloat(el('minScore').value) || null,
         refresh,
+        offset: state.sliceSize ? state.sliceIndex * state.sliceSize : 0,
+        slice_size: state.sliceSize || 0,
       }),
     });
     applyJob(job);
@@ -1118,9 +1201,16 @@ async function init() {
     meta.markets.forEach((m) => {
       const option = document.createElement('option');
       option.value = m.key;
-      option.textContent = `${m.label}（${m.count}）`;
+      if (m.dynamic) {
+        const count = m.count ? m.count.toLocaleString('zh-CN') : '未缓存';
+        option.textContent = `${m.label}（${count} · 分片）`;
+        option.title = m.note || '';
+      } else {
+        option.textContent = `${m.label}（${m.count}）`;
+      }
       marketSelect.appendChild(option);
     });
+    syncSliceControls();
     const tfSelect = el('timeframe');
     const chartTf = el('chartTimeframe');
     meta.timeframes.forEach((tf) => {
@@ -1143,7 +1233,24 @@ async function init() {
 
   el('market').addEventListener('change', (e) => {
     state.market = e.target.value;
+    state.sliceIndex = 0;
+    syncSliceControls();
     onScopeChange();
+  });
+  el('sliceIndex').addEventListener('change', (e) => {
+    state.sliceIndex = Number(e.target.value) || 0;
+    if (!restoreCachedJob()) startScan(false);
+  });
+  el('btnNextSlice').addEventListener('click', () => {
+    const job = state.job;
+    if (!job || !job.slice_size) return;
+    if (!job.has_more) {
+      toast('已经是最后一片了，想看前面的分片用「分片」下拉切换');
+      return;
+    }
+    state.sliceIndex = Math.floor(job.offset / job.slice_size) + 1;
+    syncSliceControls(job.universe_total);
+    if (!restoreCachedJob()) startScan(false);
   });
   el('timeframe').addEventListener('change', (e) => {
     state.timeframe = e.target.value;

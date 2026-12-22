@@ -15,7 +15,8 @@ from typing import Any, Callable
 
 from ..config import load_config, scan_params
 from ..core.catalog import load_instruments
-from ..core.models import Instrument, Signal
+from ..core.models import DataUnavailable, Instrument, Signal
+from ..core.universe_source import slice_instruments
 from ..scan import scan_market
 
 LOGGER = logging.getLogger(__name__)
@@ -26,6 +27,11 @@ class ScanJob:
     market: str
     timeframe: str
     min_score: float | None = None
+    # 全市场分片：offset 为起始下标，slice_size 为本片大小（0 = 不分片）
+    offset: int = 0
+    slice_size: int = 0
+    universe_total: int = 0
+    slice_count: int = 1
     job_id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
     status: str = "running"  # running | done | error
     done: int = 0
@@ -35,14 +41,22 @@ class ScanJob:
     message: str = ""
     started_at: float = field(default_factory=time.time)
     finished_at: float | None = None
+    # 本片要扫的标的；不进 snapshot（前端只需要结果）
+    instruments: list[Instrument] = field(default_factory=list, repr=False)
 
     @property
-    def signature(self) -> tuple[str, str, float]:
+    def signature(self) -> tuple[str, str, float, int, int]:
         return (
             self.market,
             self.timeframe,
             -1.0 if self.min_score is None else round(float(self.min_score), 2),
+            int(self.offset),
+            int(self.slice_size),
         )
+
+    @property
+    def has_more(self) -> bool:
+        return self.offset + self.total < self.universe_total
 
     def snapshot(self) -> dict[str, Any]:
         end = self.finished_at or time.time()
@@ -52,6 +66,11 @@ class ScanJob:
             "market": self.market,
             "timeframe": self.timeframe,
             "min_score": self.min_score,
+            "offset": self.offset,
+            "slice_size": self.slice_size,
+            "slice_count": self.slice_count,
+            "universe_total": self.universe_total,
+            "has_more": self.has_more,
             "done": self.done,
             "total": self.total,
             "signals": sorted(self.signals, key=lambda s: s["score"], reverse=True),
@@ -69,7 +88,7 @@ class ScanJobManager:
         self.ttl = float(ttl_seconds)
         self._lock = threading.Lock()
         self._current: ScanJob | None = None
-        self._latest: dict[tuple[str, str, float], ScanJob] = {}
+        self._latest: dict[tuple[str, str, float, int, int], ScanJob] = {}
 
     def _is_fresh(self, job: ScanJob) -> bool:
         return (
@@ -92,13 +111,22 @@ class ScanJobManager:
         refresh: bool = False,
         config: dict[str, Any] | None = None,
         on_done: Callable[["ScanJob"], None] | None = None,
+        offset: int = 0,
+        slice_size: int = 0,
     ) -> dict[str, Any]:
         """提交扫描任务。refresh=False 时优先复用缓存或正在跑的任务。
 
         on_done 只在真正跑完一次扫描后触发（命中缓存不会触发），用于推送告警。
+        offset/slice_size 用于全市场分片：只扫标的池里的一小段，扫完点「扫下一片」推进。
         """
         cfg = config or load_config()
-        signature = (market, timeframe, -1.0 if min_score is None else round(float(min_score), 2))
+        signature = (
+            market,
+            timeframe,
+            -1.0 if min_score is None else round(float(min_score), 2),
+            max(0, int(offset)),
+            max(0, int(slice_size)),
+        )
 
         with self._lock:
             current = self._current
@@ -113,14 +141,27 @@ class ScanJobManager:
                 self._current = cached
                 return cached.snapshot()
 
-            job = ScanJob(market=market, timeframe=timeframe, min_score=min_score)
+            job = ScanJob(
+                market=market,
+                timeframe=timeframe,
+                min_score=min_score,
+                offset=max(0, int(offset)),
+                slice_size=max(0, int(slice_size)),
+            )
             try:
-                job.total = len(load_instruments(cfg, market))
-            except ValueError as exc:  # 市场分组写错
+                pool = load_instruments(cfg, market)
+            except (ValueError, DataUnavailable) as exc:  # 市场分组写错 / 全市场清单拉不下来
                 job.status = "error"
                 job.message = str(exc)
                 job.finished_at = time.time()
                 return job.snapshot()
+
+            job.instruments, meta = slice_instruments(pool, job.slice_size, job.offset)
+            job.offset = meta["offset"]
+            job.slice_size = meta["slice_size"]
+            job.slice_count = meta["slice_count"]
+            job.universe_total = meta["total"]
+            job.total = len(job.instruments)
 
             self._current = job
             thread = threading.Thread(
@@ -155,6 +196,7 @@ class ScanJobManager:
                 timeframe=job.timeframe,
                 config=scan_config,
                 on_progress=on_progress,
+                instruments=job.instruments,
             )
             with self._lock:
                 job.signals = [s.to_dict() for s in report.sorted_signals()]

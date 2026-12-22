@@ -2,8 +2,8 @@
 
 跨资产（美股 / 加密 / 商品期货 / 外汇）规则化行情扫描与波段信号引擎。
 
-当前进度：**步骤 1–3**——统一数据层 + 规则化扫描打分 + CLI + 信号账本 + 中文看盘 Web 界面（可在浏览器里直接实测）。
-后续再叠加 LLM 复核、告警推送与回测执行。
+当前进度：**步骤 1–4**——统一数据层 + 规则化扫描打分 + CLI + 信号账本 + 中文看盘 Web 界面 +
+T+N 纸面跟踪 + 邮件告警 + LLM 复核 + **全市场标的池（分片扫描）**。后续再叠加回测与执行。
 
 ## 能做什么
 
@@ -64,7 +64,8 @@ python -m pytest -q
 kstock/
 ├── core/
 │   ├── models.py        # 统一 Bar 结构、资产类别、Signal 数据模型
-│   └── catalog.py       # 标的目录：市场分组 -> Instrument
+│   ├── catalog.py       # 标的目录：市场分组 -> Instrument
+│   └── universe_source.py # 全市场标的池：纳斯达克清单拉取/缓存、加密与外汇组合、分片
 ├── adapters/            # 数据接入层，统一输出 normalize_ohlcv 后的表
 │   ├── yahoo.py         # Yahoo chart API 直连（股票/期货/外汇/加密/指数）
 │   ├── yfinance_adapter.py
@@ -88,7 +89,7 @@ kstock/
 └── cli.py               # kstock scan / list
 config/default.yaml      # 扫描参数、打分权重、标的池
 start_web.ps1            # Windows 一键启动看盘服务
-tests/                   # 28 个离线单测（合成行情，不依赖网络）
+tests/                   # 89 个离线单测（合成行情，不依赖网络）
 ```
 
 ## 看盘接口
@@ -98,8 +99,8 @@ tests/                   # 28 个离线单测（合成行情，不依赖网络�
 | 接口 | 说明 |
 |---|---|
 | `GET /api/health` | 健康检查与配置摘要 |
-| `GET /api/markets` | 市场分组、标的池、可选周期 |
-| `POST /api/scan` | 提交扫描任务（`market/timeframe/min_score/refresh`），后台线程执行 |
+| `GET /api/markets` | 市场分组（核心池 + 全市场动态池）、标的池、可选周期 |
+| `POST /api/scan` | 提交扫描任务（`market/timeframe/min_score/refresh`，全市场分组另加 `offset/slice_size` 分片），后台线程执行 |
 | `GET /api/scan/status` | 扫描进度与已产出的信号 |
 | `GET /api/candles` | 单标的 K 线 + 指标 + 信号（用于图表） |
 | `GET /api/fields` | 条件筛选可用字段与说明 |
@@ -113,9 +114,34 @@ tests/                   # 28 个离线单测（合成行情，不依赖网络�
 | `GET /api/llm/status` | LLM 复核是否可用（不返回密钥） |
 | `POST /api/review` | 对某个标的当前信号做 AI 复核（`symbol` / `timeframe`） |
 
-默认标的池 82 个（美股 36 / 期货 21 / 外汇 13 / 加密 12），可在 `config/default.yaml` 的 `universe` 里自行加行。
+默认标的池 82 个（美股 36 / 期货 21 / 外汇 13 / 加密 12），可在 `config/default.yaml` 的 `universe` 里自行加行；
+另有三个**动态全市场分组**（见下一节），界面下拉里带「分片」标记。
 扫描按 `scan.max_workers`（默认 4）并发拉行情，全市场首轮约 1.5–2.5 分钟；
 扫描拆成「提交任务 + 轮询进度」，表格边跑边填。行情有 90 秒 TTL 缓存，翻看同一标的不会重复请求。
+
+## 全市场标的池（分片扫描）
+
+核心池 82 个是人工挑的代表性品种，够看盘但不算全市场。界面市场下拉里新增三个动态分组，
+由 `kstock/core/universe_source.py` 生成：
+
+| 分组 | 来源 | 数量 |
+|---|---|---|
+| 美股全市场 `us_all` | 纳斯达克官方 SymDir 清单（`nasdaqlisted.txt` + `otherlisted.txt`） | 约 1.2 万（含 ETF/SPAC） |
+| 加密主流币 `crypto_major` | 内置榜单（按市值排序） | 36 |
+| 外汇全组合 `forex_all` | 8 种主要货币两两组合（含正反向） | 56 |
+
+几个刻意的设计：
+
+- **清单缓存**：美股清单写 `cache/universe/us_all.json`（已 gitignore），TTL 24 小时；
+  联网失败时回落到旧缓存并给出 warning，连旧缓存都没有才报错，不会让整次扫描崩掉。
+- **打开页面不联网**：`/api/markets` 对动态分组只返回数量与说明（未缓存时数量为 0），
+  第一次扫描时才下载清单，避免打开界面就卡住。
+- **按片扫描**：全市场一次扫完既慢又容易被限流，所以默认每片 100 个标的，
+  界面点「扫下一片」推进；`POST /api/scan` 传 `offset` 与 `slice_size` 即可指定任意一段。
+  每片结果单独缓存，切回已扫过的分片不会重扫。
+- **代码清洗**：只保留纯字母、长度 ≤5 的代码，剔除测试代码与优先股/权证等带 `.`、`$` 的衍生代码；
+  清单里那些 Yahoo 也查不到行情的代码会出现在「错误」区，不影响整片扫描。
+- 动态池里的标的可以直接点开 K 线（`/api/candles` 会按代码反查缓存清单，不联网）。
 
 ## 信号是怎么算出来的
 
@@ -251,7 +277,10 @@ python -m kstock --config my.yaml scan --market crypto
 
 ## 已知限制
 
-- 默认标的池 82 个，是人工挑选的代表性品种，**不是全市场扫描**；想扫全市场要接 TradingView / Polygon 之类的底座数据源。
+- 全市场只覆盖美股（纳斯达克官方清单）与内置的加密主流币、外汇组合；A 股、港股、日股需要另接交易所清单。
+  清单里的 SPAC/壳股在 Yahoo 上常常没有行情，会以「错误」形式出现在结果下方。
+- 全市场按片扫描，每片 100 个标的、约 1 分钟；想更快可把 `scan.request_interval` 调小、
+  `scan.max_workers` 调大（注意行情源限流）。
 - 周期支持 `1d / 4h / 1h / 30m / 15m / 1wk / 1mo / 1y`；4h 由 1h 重采样、1y 由月线重采样得到。
   年线样本太少，配置里给 `1y` 单独一组短均线窗口（5/10/20），否则 EMA200 永远凑不出来。
 - 月线/年线对上市时间短的标的（如新币）会因历史不足直接报「K 线不足」，属预期行为。
@@ -262,9 +291,8 @@ python -m kstock --config my.yaml scan --market crypto
 
 ## 后续计划
 
-1. 全市场数据源：标的池 82 → 全市场（TradingView / Polygon 等底座）
-2. 更多告警渠道：企业微信机器人 / Server酱 / 通用 Webhook（配置位已留）
-3. 回测与执行：NautilusTrader 为主引擎，freqtrade 作加密沙箱
+1. 更多告警渠道：企业微信机器人 / Server酱 / 通用 Webhook（配置位已留）
+2. 回测与执行：NautilusTrader 为主引擎，freqtrade 作加密沙箱
 
 ## 免责声明
 

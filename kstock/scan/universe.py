@@ -63,18 +63,21 @@ def scan_market(
     timeframe: str | None = None,
     config: dict[str, Any] | None = None,
     on_progress: ProgressCallback | None = None,
+    instruments: list[Instrument] | None = None,
 ) -> ScanReport:
     """按市场分组批量扫描；on_progress 用于界面展示实时进度。
 
     标的池变大后串行太慢，这里用线程池并发拉行情；
     max_workers=1 时退回串行，方便调试与确定性测试。
+    instruments 不为空时直接扫这一批（全市场分片扫描用），不再按 market 重新解析。
     """
     cfg = config or load_config()
     tf = timeframe or str((cfg.get("scan") or {}).get("timeframe", "1d"))
     params = timeframe_params(cfg, tf)
     weights = score_weights(cfg)
 
-    instruments = load_instruments(cfg, market)
+    if instruments is None:
+        instruments = load_instruments(cfg, market)
     total = len(instruments)
     report = ScanReport(timeframe=tf)
     interval = float(params.get("request_interval", 0.0))

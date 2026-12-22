@@ -21,6 +21,7 @@ from ..alerts import build_notifier
 from ..config import load_config, scan_params, score_weights, timeframe_params
 from ..core.catalog import available_markets, load_instruments
 from ..core.models import DataUnavailable, Instrument, Signal
+from ..core.universe_source import DYNAMIC_MARKETS, describe_dynamic, lookup_instrument
 from ..journal import append_signals, read_all_signals, read_signals
 from ..llm import LLMError, build_reviewer
 from ..scan import build_signal, classify, classify_phase, compute_features
@@ -54,6 +55,9 @@ class ScanRequest(BaseModel):
     timeframe: str = "1d"
     min_score: float | None = None
     refresh: bool = False
+    # 全市场分片：offset 起始下标，slice_size 每片大小（0 = 不分片）
+    offset: int = 0
+    slice_size: int = 0
 
 
 class ScreenerRequest(BaseModel):
@@ -121,6 +125,7 @@ def create_app(config_path: str | None = None) -> FastAPI:
             "timeframe": str(params["timeframe"]),
             "min_score": float(params["min_score"]),
             "build": "规则化扫描 · 无 LLM 参与打分",
+            "dynamic_markets": list(DYNAMIC_MARKETS),
         }
 
     @app.get("/api/markets")
@@ -133,9 +138,13 @@ def create_app(config_path: str | None = None) -> FastAPI:
                     "key": market,
                     "label": MARKET_LABEL.get(market, market),
                     "count": len(instruments),
+                    "dynamic": False,
                     "instruments": [i.to_dict() for i in instruments],
                 }
             )
+        # 动态分组（全市场）只给数量与说明，不返回全部标的：6000+ 条塞给前端没必要，
+        # 而且清单未缓存时这里绝不能联网，否则打开页面就卡住。
+        groups.extend(describe_dynamic(config))
         return {
             "markets": groups,
             "timeframes": [
@@ -158,6 +167,8 @@ def create_app(config_path: str | None = None) -> FastAPI:
             refresh=body.refresh,
             config=config,
             on_done=push_alerts,
+            offset=body.offset,
+            slice_size=body.slice_size,
         )
 
     @app.get("/api/scan/status")
@@ -204,9 +215,12 @@ def create_app(config_path: str | None = None) -> FastAPI:
 
     def load_full(symbol: str, timeframe: str) -> tuple[Instrument, pd.DataFrame, dict[str, Any]]:
         """取标的整段行情；K 线图与 AI 复核共用同一份缓存。"""
-        instrument = index.get(symbol)
+        instrument = index.get(symbol) or lookup_instrument(symbol, config)
         if instrument is None:
-            raise HTTPException(status_code=404, detail=f"标的未在配置的标的池中: {symbol}")
+            raise HTTPException(
+                status_code=404,
+                detail=f"标的未在标的池中（也不在全市场清单缓存里）: {symbol}",
+            )
         if timeframe not in TIMEFRAMES:
             raise HTTPException(status_code=400, detail=f"不支持的周期: {timeframe}")
         # 年线等长周期使用更短的均线窗口，参数按周期取
@@ -335,7 +349,7 @@ def create_app(config_path: str | None = None) -> FastAPI:
             }
 
         def fetch(symbol: str, timeframe: str) -> pd.DataFrame:
-            instrument = index.get(symbol)
+            instrument = index.get(symbol) or lookup_instrument(symbol, config)
             if instrument is None:
                 raise DataUnavailable(f"标的未在标的池中: {symbol}")
             tf = timeframe if timeframe in TIMEFRAMES else "1d"

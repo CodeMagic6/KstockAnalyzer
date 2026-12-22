@@ -22,6 +22,10 @@
     <label>市场
       <select id="market"><option value="all">全部市场</option></select>
     </label>
+    <label id="sliceWrap" class="hidden" title="全市场标的太多，按片扫描：每片 100 个，扫完点「扫下一片」继续">
+      分片
+      <select id="sliceIndex"></select>
+    </label>
     <label>周期
       <select id="timeframe"></select>
     </label>
@@ -43,6 +47,7 @@
     </label>
     <button id="btnScan" class="primary">开始扫描</button>
     <button id="btnRefresh">强制刷新行情</button>
+    <button id="btnNextSlice" class="hidden" title="继续扫全市场的下一片">扫下一片</button>
     <button id="btnSave">写入账本</button>
     <button id="btnJournal">信号账本</button>
     <button id="btnAlerts">告警</button>
