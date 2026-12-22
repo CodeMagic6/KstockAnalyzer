@@ -1540,6 +1540,19 @@ function fillSettings(data) {
   el('setSmtpPass').value = '';
   el('setSmtpPass').placeholder = email.has_password ? '已设置，留空不修改' : '未设置，填授权码';
 
+  // 其它渠道：企业微信 / Server酱 / 通用 Webhook
+  const channels = data.channels || {};
+  const wecom = channels.wecom || {};
+  const serverchan = channels.serverchan || {};
+  const webhook = channels.webhook || {};
+  el('setWecomEnabled').checked = !!wecom.enabled;
+  el('setWecomWebhook').value = wecom.webhook || '';
+  el('setServerchanEnabled').checked = !!serverchan.enabled;
+  el('setServerchanKey').value = serverchan.send_key || '';
+  el('setServerchanKey').placeholder = serverchan.key_set ? '已设置，可修改' : 'SendKey，如 SCTxxxx';
+  el('setWebhookEnabled').checked = !!webhook.enabled;
+  el('setWebhookUrl').value = webhook.url || '';
+
   el('setLlmEnabled').checked = !!llm.enabled;
   el('setLlmBase').value = llm.base_url || '';
   el('setLlmModel').value = llm.model || '';
@@ -1602,6 +1615,9 @@ function collectSettings() {
       dedupe_hours: numValue('setAlertsDedupe'),
       max_per_message: numValue('setAlertsMax'),
       email,
+      wecom: { enabled: el('setWecomEnabled').checked, webhook: el('setWecomWebhook').value.trim() },
+      serverchan: { enabled: el('setServerchanEnabled').checked, send_key: el('setServerchanKey').value.trim() },
+      webhook: { enabled: el('setWebhookEnabled').checked, url: el('setWebhookUrl').value.trim() },
     },
     llm: {
       enabled: el('setLlmEnabled').checked,

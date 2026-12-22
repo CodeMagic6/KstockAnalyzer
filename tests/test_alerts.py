@@ -7,10 +7,14 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from kstock import alerts as alerts_module
 from kstock.alerts import (
     AlertMessage,
     EmailChannel,
     Notifier,
+    ServerChanChannel,
+    WebhookChannel,
+    WeComChannel,
     build_message,
     build_notifier,
 )
@@ -215,3 +219,99 @@ def test_send_test_does_not_write_dedupe_state(tmp_path) -> None:
     assert result["sent"] == 1
     assert channel.messages[0].subject == "[KStock] 告警测试"
     assert not (tmp_path / "alert-state.json").exists()
+
+
+def _patch_post(monkeypatch, response: str) -> list[dict]:
+    calls: list[dict] = []
+
+    def fake(url: str, *, json_body=None, form=None, timeout: float = 15.0) -> str:
+        calls.append({"url": url, "json": json_body, "form": form})
+        return response
+
+    monkeypatch.setattr(alerts_module, "_http_post", fake)
+    return calls
+
+
+def test_wecom_channel_sends_markdown(monkeypatch) -> None:
+    calls = _patch_post(monkeypatch, '{"errcode":0,"errmsg":"ok"}')
+    channel = WeComChannel(webhook="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=k")
+    channel.send(AlertMessage(subject="[KStock] 1 个新信号", body="AAA 做多 80 分"))
+
+    assert channel.configured is True
+    assert calls[0]["url"].endswith("key=k")
+    assert calls[0]["json"]["msgtype"] == "markdown"
+    content = calls[0]["json"]["markdown"]["content"]
+    assert "[KStock] 1 个新信号" in content and "AAA 做多 80 分" in content
+
+
+def test_wecom_error_code_raises(monkeypatch) -> None:
+    _patch_post(monkeypatch, '{"errcode":93000,"errmsg":"invalid webhook url"}')
+    with pytest.raises(RuntimeError, match="93000"):
+        WeComChannel(webhook="https://qyapi.weixin.qq.com/x").send(AlertMessage("s", "b"))
+
+
+def test_serverchan_supports_both_key_styles(monkeypatch) -> None:
+    calls = _patch_post(monkeypatch, '{"code":0,"message":""}')
+    ServerChanChannel(send_key="SCT123abc").send(AlertMessage("标题", "正文"))
+    assert calls[0]["url"] == "https://sctapi.ftqq.com/SCT123abc.send"
+    assert calls[0]["form"] == {"title": "标题", "desp": "正文"}
+
+    calls.clear()
+    ServerChanChannel(send_key="sctp9876tTOKEN").send(AlertMessage("t", "d"))
+    assert calls[0]["url"] == "https://9876.push.ft07.com/send/TOKEN.send"
+
+
+def test_serverchan_error_code_raises(monkeypatch) -> None:
+    _patch_post(monkeypatch, '{"code":40001,"message":"bad key"}')
+    with pytest.raises(RuntimeError, match="40001"):
+        ServerChanChannel(send_key="SCT1").send(AlertMessage("s", "b"))
+
+
+def test_webhook_channel_payload(monkeypatch) -> None:
+    calls = _patch_post(monkeypatch, "{}")
+    WebhookChannel(url="http://127.0.0.1:9/hook").send(AlertMessage("标题", "正文"))
+    body = calls[0]["json"]
+    assert body["source"] == "kstock"
+    assert body["title"] == "标题" and body["content"] == "正文"
+    assert "sent_at" in body
+
+
+def test_build_notifier_includes_enabled_channels(tmp_path) -> None:
+    config = {
+        "alerts": {
+            "enabled": True,
+            "wecom": {"enabled": True, "webhook": "https://wecom.example/x"},
+            "serverchan": {"enabled": True, "send_key": "SCT1"},
+            "webhook": {"enabled": True, "url": "http://127.0.0.1:9/hook"},
+        }
+    }
+    notifier = build_notifier(config, state_path=tmp_path / "state.json")
+    assert [channel.name for channel in notifier.channels] == ["wecom", "serverchan", "webhook"]
+    info = notifier.describe()
+    assert {item["name"] for item in info["channels"]} == {"wecom", "serverchan", "webhook"}
+    assert all(item["configured"] for item in info["channels"])
+
+
+def test_master_switch_off_keeps_channels_empty(tmp_path) -> None:
+    config = {
+        "alerts": {
+            "enabled": False,
+            "wecom": {"enabled": True, "webhook": "https://wecom.example/x"},
+            "webhook": {"enabled": True, "url": "http://127.0.0.1:9/hook"},
+        }
+    }
+    notifier = build_notifier(config, state_path=tmp_path / "state.json")
+    assert notifier.enabled is False
+    assert notifier.channels == []
+
+
+def test_unconfigured_channel_is_skipped(tmp_path) -> None:
+    config = {
+        "alerts": {
+            "enabled": True,
+            "wecom": {"enabled": True, "webhook": "   "},
+            "serverchan": {"enabled": False, "send_key": "SCT1"},
+        }
+    }
+    notifier = build_notifier(config, state_path=tmp_path / "state.json")
+    assert notifier.channels == []

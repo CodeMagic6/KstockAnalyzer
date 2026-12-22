@@ -470,7 +470,7 @@ def create_app(config_path: str | None = None) -> FastAPI:
 
     @app.post("/api/alerts/test")
     def alerts_test() -> dict[str, Any]:
-        """发一封测试邮件，不写去重状态。"""
+        """给所有已启用渠道发一条测试消息，不写去重状态。"""
         return notifier.send_test()
 
     @app.post("/api/alerts/push")

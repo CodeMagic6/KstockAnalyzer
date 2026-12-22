@@ -72,16 +72,16 @@ alerts:
     password: ""          # 邮箱授权码（不是登录密码）；留空则读环境变量 KSTOCK_SMTP_PASSWORD
     from_addr: ""         # 发件地址，留空则用 username
     to_addrs: []          # 收件人列表，如 ["me@example.com"]
-  # 以下渠道尚未实现，只保留配置位，填了也不会推送
+  # 其它渠道：填好并开启就会一起推送（可同时开多个，单个失败不影响其它）
   wecom:
     enabled: false
-    webhook: ""
+    webhook: ""            # 群机器人地址：https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=xxx
   serverchan:
     enabled: false
-    send_key: ""
+    send_key: ""           # Server酱 SendKey；SCTxxxx 走 sctapi.ftqq.com，sctp1234txxxx 走 push.ft07.com
   webhook:
     enabled: false
-    url: ""
+    url: ""                # POST {"source":"kstock","title","content","sent_at"} 到该地址
 
 # LLM 复核层：只解释信号与排雷，不参与打分、不改方向
 llm:

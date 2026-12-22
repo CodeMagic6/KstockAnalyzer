@@ -81,6 +81,10 @@ DEFAULTS: dict[str, Any] = {
             "from_addr": "",
             "to_addrs": [],
         },
+        # 其它渠道：填好并开启就会一起推送，未填的渠道自动跳过
+        "wecom": {"enabled": False, "webhook": ""},
+        "serverchan": {"enabled": False, "send_key": ""},
+        "webhook": {"enabled": False, "url": ""},
     },
     # LLM 复核层：只解释与排雷，不参与打分
     "llm": {
@@ -245,6 +249,13 @@ PHASE_RISK_SPEC: dict[str, dict[str, Any]] = {
     for phase in ("base", "breakout", "trend", "extended")
 }
 
+# 其它告警渠道：开关 + 地址/密钥
+CHANNEL_SPEC: dict[str, dict[str, Any]] = {
+    "wecom": {"enabled": bool, "webhook": str},
+    "serverchan": {"enabled": bool, "send_key": str},
+    "webhook": {"enabled": bool, "url": str},
+}
+
 UNIVERSE_MARKETS: tuple[str, ...] = ("us", "futures", "forex", "crypto")
 # 标的池默认数据源：加密走 ccxt，其余走 yfinance
 DEFAULT_SOURCES: dict[str, str] = {
@@ -313,6 +324,14 @@ def settings_view(config: dict[str, Any]) -> dict[str, Any]:
     email_view["password"] = ""
     email_view["has_password"] = bool(email.get("password"))
 
+    channels_view: dict[str, dict[str, Any]] = {}
+    for key, spec in CHANNEL_SPEC.items():
+        current = (config.get("alerts") or {}).get(key) or {}
+        item = {name: current.get(name, DEFAULTS["alerts"][key].get(name)) for name in spec}
+        address = str(item.get("webhook") or item.get("send_key") or item.get("url") or "").strip()
+        item["configured"] = bool(address)
+        channels_view[key] = item
+
     defaults_risk = DEFAULTS["scan"]["phase_risk"]
     configured_risk = (config.get("scan") or {}).get("phase_risk") or {}
     phase_risk_view: dict[str, dict[str, float]] = {}
@@ -343,6 +362,7 @@ def settings_view(config: dict[str, Any]) -> dict[str, Any]:
         "scan": _section_view(config, "scan", SETTINGS_SPEC["scan"]),
         "phase_risk": phase_risk_view,
         "alerts": {**_section_view(config, "alerts", SETTINGS_SPEC["alerts"]), "email": email_view},
+        "channels": channels_view,
         "llm": llm_view,
         "universe": universe,
         "config_path": str(USER_CONFIG_PATH),
@@ -386,6 +406,22 @@ def save_settings(payload: dict[str, Any]) -> Path:
             email_out[key] = _coerce(value, kind, f"email.{key}")
         if email_out:
             clean.setdefault("alerts", {})["email"] = email_out
+
+    # 其它渠道（企业微信 / Server酱 / 通用 Webhook）
+    for key, spec in CHANNEL_SPEC.items():
+        values = alerts.get(key) if isinstance(alerts, dict) else None
+        if not isinstance(values, dict):
+            continue
+        entry: dict[str, Any] = {}
+        for name, kind in spec.items():
+            if name not in values or values[name] is None:
+                continue
+            if isinstance(values[name], str) and not values[name].strip():
+                # 地址/密钥留空 = 保持原值，避免误清空
+                continue
+            entry[name] = _coerce(values[name], kind, f"{key}.{name}")
+        if entry:
+            clean.setdefault("alerts", {})[key] = entry
 
     # 按阶段风控（嵌套 dict，单独合并，允许只改其中一个阶段）
     phase_values = payload.get("phase_risk")
