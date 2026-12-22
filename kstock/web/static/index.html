@@ -51,6 +51,7 @@
     <button id="btnSave">写入账本</button>
     <button id="btnJournal">信号账本</button>
     <button id="btnAlerts">告警</button>
+    <button id="btnBacktest">回测</button>
     <div class="progress-wrap"><div id="progressBar"></div></div>
     <span id="scanMeta" class="muted"></span>
   </section>
@@ -236,6 +237,71 @@
     <p class="muted">
       模型只解释信号与排雷，分数、方向、止损止盈仍由规则引擎决定。
       配置见 <code>config/default.yaml</code> 的 <code>llm</code> 段，密钥也可用环境变量 <code>KSTOCK_LLM_API_KEY</code>。
+    </p>
+  </dialog>
+
+  <dialog id="backtestDialog" class="fields-dialog backtest-dialog">
+    <div class="fd-head">
+      <h2>策略回测</h2>
+      <button id="btnCloseBacktest" class="ghost">关闭</button>
+    </div>
+    <div class="bt-controls">
+      <label>市场 <select id="btMarket"></select></label>
+      <label>周期 <select id="btTimeframe"></select></label>
+      <label>最低分 <input id="btMinScore" type="number" min="0" max="100" step="1" value="60" /></label>
+      <label>回测根数 <input id="btBars" type="number" min="100" max="800" step="50" value="400" /></label>
+      <label>最长持有 <input id="btHold" type="number" min="2" max="120" step="1" value="20" /></label>
+      <label title="每隔 N 根评估一次信号：1 = 每根都看（最慢最准），越大越快越粗">步长
+        <input id="btStep" type="number" min="1" max="20" step="1" value="1" />
+      </label>
+      <button id="btnRunBacktest" class="primary">开始回测</button>
+      <span id="btMeta" class="muted">按当前市场与分片回放</span>
+    </div>
+    <div class="progress-wrap"><div id="btProgress"></div></div>
+    <div id="btCards" class="bt-cards"></div>
+    <div class="bt-grid">
+      <div>
+        <div class="bt-head">
+          <h3>分项对比</h3>
+          <select id="btGroup">
+            <option value="phase_label">按阶段</option>
+            <option value="direction">按方向</option>
+            <option value="asset_class">按市场</option>
+          </select>
+        </div>
+        <div class="table-wrap">
+          <table id="btGroupTable">
+            <thead>
+              <tr>
+                <th>分组</th><th class="num">样本</th><th class="num">止盈</th><th class="num">止损</th>
+                <th class="num">到期</th><th class="num">止盈率</th><th class="num">平均收益</th>
+                <th class="num">最大回撤</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+          <p id="btGroupEmpty" class="empty">还没有回测结果。</p>
+        </div>
+      </div>
+      <div>
+        <div class="bt-head"><h3>最近成交（前 50 笔）</h3></div>
+        <div class="table-wrap">
+          <table id="btTradeTable">
+            <thead>
+              <tr>
+                <th>标的</th><th>方向</th><th>阶段</th><th>入场时间</th>
+                <th class="num">入场价</th><th>结果</th><th class="num">收益</th><th class="num">持有</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+          <p id="btTradeEmpty" class="empty">还没有成交。</p>
+        </div>
+      </div>
+    </div>
+    <p class="muted">
+      与看盘同一套规则：第 i 根收盘出信号、第 i+1 根开盘入场，止损止盈按 ATR 倍数，
+      同一根 K 线双触按先止损计；回测不含手续费与滑点，只用来验证规则本身。
     </p>
   </dialog>
 

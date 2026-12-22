@@ -18,6 +18,7 @@ from pydantic import BaseModel
 
 from ..adapters import get_adapter
 from ..alerts import build_notifier
+from ..backtest import warmup_bars
 from ..config import load_config, scan_params, score_weights, timeframe_params
 from ..core.catalog import available_markets, load_instruments
 from ..core.models import DataUnavailable, Instrument, Signal
@@ -29,7 +30,7 @@ from ..scan.factors import donchian, ema
 from ..scan.screener import FIELDS, ScreenerError, evaluate_expression
 from ..tracking import HORIZONS, track_records
 from .cache import TTLCache
-from .jobs import ScanJobManager
+from .jobs import BacktestJobManager, ScanJobManager
 
 VERSION = "0.3.0"
 # 周期 -> 中文标签；周期越长，看的是更大的波段结构
@@ -62,6 +63,17 @@ class ScanRequest(BaseModel):
 
 class ScreenerRequest(BaseModel):
     expression: str = ""
+
+
+class BacktestRequest(BaseModel):
+    market: str = "all"
+    timeframe: str = "1d"
+    min_score: float | None = None
+    max_hold: int = 20
+    bars: int = 400
+    step: int = 1
+    offset: int = 0
+    slice_size: int = 0
 
 
 class ReviewRequest(BaseModel):
@@ -99,6 +111,9 @@ def create_app(config_path: str | None = None) -> FastAPI:
     # T+N 跟踪要拉整段历史，命中一次用久一点，避免每开一次抽屉就重扫全市场
     tracking_candles = TTLCache(ttl_seconds=600.0)
     jobs = ScanJobManager(ttl_seconds=300.0)
+    # 回测要拉更长的历史，缓存久一点，避免重复点「开始回测」反复打行情源
+    backtest_candles = TTLCache(ttl_seconds=900.0)
+    backtests = BacktestJobManager()
     notifier = build_notifier(config, state_path=JOURNAL_DIR / "alert-state.json")
     reviewer = build_reviewer(config)
 
@@ -174,6 +189,45 @@ def create_app(config_path: str | None = None) -> FastAPI:
     @app.get("/api/scan/status")
     def scan_status() -> dict[str, Any]:
         return jobs.status()
+
+    @app.post("/api/backtest")
+    def start_backtest(body: BacktestRequest) -> dict[str, Any]:
+        """逐根回放历史行情做回测；慢，所以同样走「提交任务 + 轮询进度」。"""
+        if body.timeframe not in TIMEFRAMES:
+            raise HTTPException(status_code=400, detail=f"不支持的周期: {body.timeframe}")
+        tf_params = timeframe_params(config, body.timeframe)
+        bars = max(50, int(body.bars))
+        # 回看 max_bars 根 + 指标预热 + 最长持有，才算得全
+        limit = max(
+            int(tf_params["lookback"]),
+            bars + warmup_bars(tf_params) + int(body.max_hold) + 10,
+        )
+
+        def fetch(instrument: Instrument) -> pd.DataFrame:
+            key = ("backtest", instrument.symbol, body.timeframe)
+            return backtest_candles.get_or_set(
+                key,
+                lambda: get_adapter(instrument).fetch_ohlcv(
+                    instrument, body.timeframe, limit
+                ),
+            )
+
+        return backtests.start(
+            market=body.market,
+            timeframe=body.timeframe,
+            config=config,
+            fetch=fetch,
+            min_score=body.min_score,
+            max_hold=body.max_hold,
+            bars=bars,
+            step=body.step,
+            offset=body.offset,
+            slice_size=body.slice_size,
+        )
+
+    @app.get("/api/backtest/status")
+    def backtest_status() -> dict[str, Any]:
+        return backtests.status()
 
     @app.get("/api/fields")
     def screener_fields() -> dict[str, Any]:
@@ -254,7 +308,12 @@ def create_app(config_path: str | None = None) -> FastAPI:
         timeframe: str = Query("1d"),
         limit: int = Query(260, ge=60, le=MAX_CHART_BARS),
     ) -> dict[str, Any]:
-        instrument, full, tf_params = load_full(symbol, timeframe)
+        # 行情源抽风（交易所全挂 + Yahoo SSL 抖动）时给明确的 503，
+        # 而不是让前端拿到 500 再显示一句「加载失败」
+        try:
+            instrument, full, tf_params = load_full(symbol, timeframe)
+        except DataUnavailable as exc:
+            raise HTTPException(status_code=503, detail=f"行情暂时不可用：{exc}") from exc
 
         df = full.tail(limit)
         upper_full, lower_full = donchian(full, int(tf_params["donchian_window"]))

@@ -46,6 +46,8 @@ const state = {
   screen: { expression: '', symbols: null },
   // T+N 表现跟踪：data 为 /api/tracking 结果，horizon 为当前持有期
   track: { data: null, horizon: 5, group: 'phase_label', scope: 'all' },
+  // 策略回测：job 为最近一次任务，result 为完成后解析出的统计
+  bt: { job: null, timer: null, result: null },
 };
 
 const el = (id) => document.getElementById(id);
@@ -1177,6 +1179,186 @@ async function openReview() {
   }
 }
 
+/* ------------------------------ 策略回测 ------------------------------ */
+
+const BT_EXIT_LABEL = { tp: '止盈', sl: '止损', timeout: '到期', open: '未平仓' };
+
+function pctText(v) {
+  if (v === null || v === undefined) return '—';
+  return `${v > 0 ? '+' : ''}${Number(v).toFixed(2)}%`;
+}
+
+function pctClass(v) {
+  if (v === null || v === undefined) return 'pct-flat';
+  if (v > 0) return 'pct-up';
+  if (v < 0) return 'pct-down';
+  return 'pct-flat';
+}
+
+function openBacktest() {
+  const marketSelect = el('btMarket');
+  const tfSelect = el('btTimeframe');
+  if (!marketSelect.options.length && state.meta) {
+    state.meta.markets.forEach((m) => {
+      const option = document.createElement('option');
+      option.value = m.key;
+      option.textContent = m.dynamic ? `${m.label}（分片）` : m.label;
+      marketSelect.appendChild(option);
+    });
+    state.meta.timeframes.forEach((tf) => {
+      const option = document.createElement('option');
+      option.value = tf.key;
+      option.textContent = tf.label;
+      tfSelect.appendChild(option);
+    });
+  }
+  marketSelect.value = state.market;
+  tfSelect.value = state.timeframe;
+  el('btMinScore').value = el('minScore').value || 60;
+  el('btMeta').textContent = state.sliceSize
+    ? `第 ${state.sliceIndex + 1} 片（每片 ${state.sliceSize} 个标的）`
+    : '当前市场全部标的';
+  el('backtestDialog').showModal();
+}
+
+function applyBacktest(job) {
+  state.bt.job = job;
+  const done = job.done || 0;
+  const total = job.total || 0;
+  el('btProgress').style.width = `${total > 0 ? Math.round((done / total) * 100) : 0}%`;
+
+  if (job.status === 'running') {
+    el('btMeta').textContent = `回测中 ${done}/${total} · ${job.elapsed}s`;
+    return;
+  }
+  el('btnRunBacktest').disabled = false;
+  if (job.status === 'error') {
+    el('btMeta').textContent = `回测失败：${job.message}`;
+    return;
+  }
+  if (job.status === 'done') {
+    el('btMeta').textContent = `完成 ${total} 个标的 · ${job.elapsed}s`;
+    renderBacktest(job.result);
+    return;
+  }
+  el('btMeta').textContent = '尚未回测';
+}
+
+function pollBacktest() {
+  stopBacktestPoll();
+  state.bt.timer = setInterval(async () => {
+    try {
+      const job = await api('/api/backtest/status');
+      applyBacktest(job);
+      if (job.status !== 'running') stopBacktestPoll();
+    } catch (err) { /* 网络抖动继续轮询 */ }
+  }, 1500);
+}
+
+function stopBacktestPoll() {
+  if (state.bt.timer) {
+    clearInterval(state.bt.timer);
+    state.bt.timer = null;
+  }
+}
+
+async function runBacktest() {
+  const market = el('btMarket').value;
+  const info = marketMeta(market);
+  const dynamic = !!(info && info.dynamic);
+  // 全市场不传分片会一次回放上万个标的，这里强制按当前分片（默认第 1 片 100 个）
+  const sliceSize = dynamic ? (state.sliceSize || SLICE_SIZE) : 0;
+  const offset = dynamic ? state.sliceIndex * sliceSize : 0;
+
+  el('btnRunBacktest').disabled = true;
+  el('btMeta').textContent = '回测中…（首次要拉历史行情，会慢一些）';
+  try {
+    const job = await api('/api/backtest', {
+      method: 'POST',
+      body: JSON.stringify({
+        market,
+        timeframe: el('btTimeframe').value,
+        min_score: parseFloat(el('btMinScore').value) || null,
+        bars: parseInt(el('btBars').value, 10) || 400,
+        max_hold: parseInt(el('btHold').value, 10) || 20,
+        step: parseInt(el('btStep').value, 10) || 1,
+        offset,
+        slice_size: sliceSize,
+      }),
+    });
+    applyBacktest(job);
+    if (job.status === 'running') pollBacktest();
+  } catch (err) {
+    el('btnRunBacktest').disabled = false;
+    el('btMeta').textContent = `回测请求失败：${err.message}`;
+  }
+}
+
+function renderBacktest(result) {
+  if (!result) return;
+  state.bt.result = result;
+  const s = result.summary || {};
+  const cards = [
+    ['成交笔数', s.trades ?? 0, `已平仓 ${s.closed ?? 0}`, ''],
+    ['止盈率', s.win_rate === null || s.win_rate === undefined ? '—' : `${s.win_rate}%`, `止盈 ${s.tp ?? 0} / 止损 ${s.sl ?? 0}`, ''],
+    ['平均收益', pctText(s.avg_return), `盈亏比 ${s.profit_factor ?? '—'}`, pctClass(s.avg_return)],
+    ['平均盈利', pctText(s.avg_win), '止盈单平均', pctClass(s.avg_win)],
+    ['平均亏损', pctText(s.avg_loss), '止损单平均', pctClass(s.avg_loss)],
+    ['最大回撤', s.max_drawdown === null || s.max_drawdown === undefined ? '—' : `-${s.max_drawdown}%`, '等额本金顺序累加', 'pct-down'],
+    ['平均持有', s.avg_bars === null || s.avg_bars === undefined ? '—' : `${s.avg_bars} 根`, `上限 ${result.settings.max_hold} 根`, ''],
+  ];
+  el('btCards').innerHTML = cards
+    .map(
+      ([k, v, h, cls]) =>
+        `<div class="bt-card"><div class="k">${k}</div><div class="v ${cls}">${v}</div><div class="h">${h}</div></div>`
+    )
+    .join('');
+  renderBtGroups();
+  renderBtTrades(result);
+}
+
+function renderBtGroups() {
+  const result = state.bt.result;
+  const tbody = el('btGroupTable').querySelector('tbody');
+  tbody.innerHTML = '';
+  const rows = (result && result.groups && result.groups[el('btGroup').value]) || [];
+  el('btGroupEmpty').style.display = rows.length ? 'none' : '';
+  rows.forEach((row) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${row.group}</td>
+      <td class="num">${row.trades}</td>
+      <td class="num">${row.tp}</td>
+      <td class="num">${row.sl}</td>
+      <td class="num">${row.timeout}</td>
+      <td class="num">${row.win_rate === null ? '—' : `${row.win_rate}%`}</td>
+      <td class="num ${pctClass(row.avg_return)}">${pctText(row.avg_return)}</td>
+      <td class="num">${row.max_drawdown === null ? '—' : `-${row.max_drawdown}%`}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+function renderBtTrades(result) {
+  const tbody = el('btTradeTable').querySelector('tbody');
+  tbody.innerHTML = '';
+  const trades = (result.trades || []).slice(0, 50);
+  el('btTradeEmpty').style.display = trades.length ? 'none' : '';
+  trades.forEach((trade) => {
+    const tr = document.createElement('tr');
+    const exit = BT_EXIT_LABEL[trade.exit_reason] || trade.exit_reason;
+    tr.innerHTML = `
+      <td>${trade.symbol}</td>
+      <td class="${trade.direction === 'long' ? 'pct-up' : 'pct-down'}">${DIR_LABEL[trade.direction] || trade.direction}</td>
+      <td>${trade.phase_label || '—'}</td>
+      <td>${trade.entry_at || '—'}</td>
+      <td class="num">${fmtNum(trade.entry_price)}</td>
+      <td>${exit}</td>
+      <td class="num ${pctClass(trade.return_pct)}">${pctText(trade.return_pct)}</td>
+      <td class="num">${trade.bars_held}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
 /* ------------------------------ 初始化 ------------------------------ */
 
 let chart = null;
@@ -1293,6 +1475,12 @@ async function init() {
   // AI 复核
   el('btnReview').addEventListener('click', openReview);
   el('btnCloseReview').addEventListener('click', () => el('reviewDialog').close());
+
+  // 策略回测
+  el('btnBacktest').addEventListener('click', openBacktest);
+  el('btnCloseBacktest').addEventListener('click', () => el('backtestDialog').close());
+  el('btnRunBacktest').addEventListener('click', runBacktest);
+  el('btGroup').addEventListener('change', renderBtGroups);
 
   // 表头点击：降序 -> 升序 -> 还原
   document.querySelectorAll('#signalTable thead th[data-key]').forEach((th) => {

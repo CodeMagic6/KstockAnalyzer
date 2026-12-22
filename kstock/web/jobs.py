@@ -13,7 +13,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-from ..config import load_config, scan_params
+from ..config import load_config, scan_params, score_weights, timeframe_params
 from ..core.catalog import load_instruments
 from ..core.models import DataUnavailable, Instrument, Signal
 from ..core.universe_source import slice_instruments
@@ -236,3 +236,148 @@ def _with_min_score(cfg: dict[str, Any], min_score: float | None) -> dict[str, A
     merged = dict(cfg)
     merged["scan"] = {**(cfg.get("scan") or {}), "min_score": float(min_score)}
     return merged
+
+
+@dataclass
+class BacktestJob:
+    """一次回测任务：逐标的回放历史，跑完才有结果。"""
+
+    market: str
+    timeframe: str
+    min_score: float | None = None
+    max_hold: int = 20
+    bars: int = 400
+    step: int = 1
+    offset: int = 0
+    slice_size: int = 0
+    job_id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
+    status: str = "running"  # running | done | error
+    done: int = 0
+    total: int = 0
+    result: dict[str, Any] | None = None
+    message: str = ""
+    started_at: float = field(default_factory=time.time)
+    finished_at: float | None = None
+    # 本次要回放的标的；不进 snapshot
+    instruments: list[Instrument] = field(default_factory=list, repr=False)
+
+    def snapshot(self) -> dict[str, Any]:
+        end = self.finished_at or time.time()
+        return {
+            "job_id": self.job_id,
+            "status": self.status,
+            "market": self.market,
+            "timeframe": self.timeframe,
+            "done": self.done,
+            "total": self.total,
+            "offset": self.offset,
+            "slice_size": self.slice_size,
+            "elapsed": round(end - self.started_at, 1),
+            "settings": {
+                "min_score": self.min_score,
+                "max_hold": self.max_hold,
+                "bars": self.bars,
+                "step": self.step,
+            },
+            "result": self.result if self.status == "done" else None,
+            "message": self.message,
+        }
+
+
+class BacktestJobManager:
+    """同一时间只跑一个回测；扫描与回测互不影响。"""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._current: BacktestJob | None = None
+
+    def status(self) -> dict[str, Any]:
+        with self._lock:
+            if self._current is None:
+                return {"status": "idle", "message": "尚未回测"}
+            return self._current.snapshot()
+
+    def start(
+        self,
+        market: str,
+        timeframe: str,
+        config: dict[str, Any],
+        fetch: Callable[[Instrument], Any],
+        min_score: float | None = None,
+        max_hold: int = 20,
+        bars: int = 400,
+        step: int = 1,
+        offset: int = 0,
+        slice_size: int = 0,
+    ) -> dict[str, Any]:
+        with self._lock:
+            current = self._current
+            if current is not None and current.status == "running":
+                return current.snapshot()
+
+            job = BacktestJob(
+                market=market,
+                timeframe=timeframe,
+                min_score=min_score,
+                max_hold=max(2, int(max_hold)),
+                bars=max(50, int(bars)),
+                step=max(1, int(step)),
+                offset=max(0, int(offset)),
+                slice_size=max(0, int(slice_size)),
+            )
+            try:
+                pool = load_instruments(config, market)
+            except (ValueError, DataUnavailable) as exc:
+                job.status = "error"
+                job.message = str(exc)
+                job.finished_at = time.time()
+                return job.snapshot()
+
+            job.instruments = slice_instruments(pool, job.slice_size, job.offset)[0]
+            job.total = len(job.instruments)
+            self._current = job
+            thread = threading.Thread(
+                target=self._run,
+                args=(job, config, fetch),
+                name=f"backtest-{job.job_id}",
+                daemon=True,
+            )
+            thread.start()
+            return job.snapshot()
+
+    def _run(
+        self,
+        job: BacktestJob,
+        cfg: dict[str, Any],
+        fetch: Callable[[Instrument], Any],
+    ) -> None:
+        try:
+            from ..backtest import run_backtest
+
+            def on_progress(done: int, total: int, symbol: str) -> None:
+                with self._lock:
+                    job.done = done
+                    job.total = total
+
+            result = run_backtest(
+                job.instruments,
+                fetch,
+                job.timeframe,
+                timeframe_params(cfg, job.timeframe),
+                score_weights(cfg),
+                min_score=job.min_score,
+                max_hold=job.max_hold,
+                step=job.step,
+                max_bars=job.bars,
+                on_progress=on_progress,
+            )
+            with self._lock:
+                job.result = result
+                job.done = job.total
+                job.status = "done"
+                job.finished_at = time.time()
+        except Exception as exc:  # 任务级兜底，界面能拿到错误而不是一直转圈
+            with self._lock:
+                job.status = "error"
+                job.message = f"回测失败: {exc}"
+                job.finished_at = time.time()

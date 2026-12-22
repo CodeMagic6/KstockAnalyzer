@@ -178,6 +178,37 @@ button.ghost { background: transparent; }
 
 /* AI 复核弹窗 */
 .review-dialog { width: min(660px, 92vw); }
+
+/* 回测弹窗 */
+.backtest-dialog { width: min(1080px, 96vw); }
+.bt-controls {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+  padding: 12px 16px; border-bottom: 1px solid var(--border);
+}
+.bt-controls label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.bt-controls input[type="number"] { width: 72px; }
+.backtest-dialog .progress-wrap { margin: 10px 16px 0; }
+.bt-cards {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px; padding: 12px 16px 4px;
+}
+.bt-card {
+  background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px;
+  padding: 8px 10px;
+}
+.bt-card .k { font-size: 11px; color: var(--muted); }
+.bt-card .v { font-size: 17px; font-weight: 600; margin-top: 2px; }
+.bt-card .h { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.bt-grid {
+  display: grid; grid-template-columns: 1fr 1.2fr; gap: 12px;
+  padding: 8px 16px 4px; align-items: start;
+}
+@media (max-width: 900px) { .bt-grid { grid-template-columns: 1fr; } }
+.bt-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 0 6px; }
+.bt-head h3 { margin: 0; font-size: 12px; font-weight: 600; color: var(--muted); }
+.backtest-dialog .table-wrap { max-height: 38vh; }
+/* 全市场分片控件：只有动态分组才显示 */
+#sliceWrap.hidden, #btnNextSlice.hidden { display: none; }
 .review-meta { padding: 10px 16px 0; }
 .review-body {
   padding: 10px 16px 4px;
