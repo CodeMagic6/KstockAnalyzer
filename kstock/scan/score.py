@@ -288,4 +288,9 @@ def build_signal(
         body_ratio=features.body_ratio,
         lower_wick=features.lower_wick,
         upper_wick=features.upper_wick,
+        higher_low=features.higher_low,
+        divergence=features.divergence,
+        failed_breakdown=features.failed_breakdown,
+        swing_low=features.swing_low,
+        swing_high=features.swing_high,
     )

@@ -302,6 +302,7 @@ def format_facts(signal: dict[str, Any]) -> str:
         f"短线乖离（相对 EMA 快线）：{_pct_signed(signal.get('bias_fast'))}",
         f"最后一根 K 线：{bar_text}　实体 {_pct(signal.get('body_ratio'))}　"
         f"下影 {_pct(signal.get('lower_wick'))}　上影 {_pct(signal.get('upper_wick'))}",
+        f"摆动结构：{_structure_text(signal)}（只作参考，不参与打分）",
     ]
     if signal.get("phase_note"):
         lines.append(f"规则对阶段的备注：{signal['phase_note']}")
@@ -371,6 +372,24 @@ def _pct(value: Any) -> str:
         return f"{float(value) * 100:.2f}%"
     except (TypeError, ValueError):
         return "—"
+
+
+def _structure_text(signal: dict[str, Any]) -> str:
+    """摆动结构的一行摘要（只作参考，不参与打分）。"""
+    parts: list[str] = []
+    divergence = str(signal.get("divergence") or "none")
+    if divergence == "rsi":
+        parts.append("底背离（RSI）")
+    elif divergence == "macd":
+        parts.append("底背离（MACD）")
+    try:
+        if float(signal.get("failed_breakdown") or 0.0) >= 0.5:
+            parts.append("跌破前低后收回（假破）")
+        if float(signal.get("higher_low") or 0.0) >= 0.5:
+            parts.append("摆动低点抬高")
+    except (TypeError, ValueError):
+        pass
+    return "、".join(parts) if parts else "无明显结构信号"
 
 
 def _pct_signed(value: Any) -> str:

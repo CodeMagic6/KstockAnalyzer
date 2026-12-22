@@ -181,6 +181,32 @@ def test_top_reversal_is_optional(uptrend_df: pd.DataFrame, params: dict) -> Non
     assert any("上沿" in reason for reason in on.reasons)
 
 
+def test_structure_failed_breakdown(params: dict) -> None:
+    """跌破前 20 根最低又收回 → 标记假破，并写进反转理由。"""
+    rng = np.random.default_rng(7)
+    base = 100.0 + rng.normal(0.0, 0.4, 286)
+    closes = np.concatenate([base, np.array([97.0, 97.2, 100.6])])
+    frame = _frame(closes)
+    features = compute_features(frame, params)
+    assert features.failed_breakdown == 1.0
+    assert features.swing_low > 0.0
+
+
+def test_structure_detects_divergence(params: dict) -> None:
+    """第二个摆动低点更低、但 RSI/MACD 抬高 → 识别为底背离。"""
+    closes = np.concatenate(
+        [
+            np.full(120, 120.0),
+            np.linspace(120.0, 90.0, 60),
+            np.linspace(90.0, 106.0, 30),
+            np.linspace(106.0, 88.0, 50),
+            np.array([89.0, 90.0, 91.0]),
+        ]
+    )
+    features = compute_features(_frame(closes), params)
+    assert features.divergence in ("rsi", "macd")
+
+
 def test_uptrend_at_range_low_is_downgraded(params: dict) -> None:
     """均线仍多头但价格贴区间下沿：阶段分压低到趋势段下限，提示趋势可能失效。"""
     df = _frame(np.linspace(100.0, 110.0, 30))

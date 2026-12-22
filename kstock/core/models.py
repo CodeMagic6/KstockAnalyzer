@@ -133,6 +133,12 @@ class Signal:
     phase_score: float = 0.0
     phase_note: str = ""
     reversal_side: str = ""  # 反转方向：bottom=底部止跌，top=顶部滞涨
+    # 摆动结构（提示用，不参与打分）
+    higher_low: float = 0.0
+    divergence: str = "none"  # 底背离：rsi / macd / none
+    failed_breakdown: float = 0.0
+    swing_low: float = 0.0
+    swing_high: float = 0.0
     # 筛选器可用的补充指标（写入信号，界面/条件筛选共用）
     kdj_k: float = 50.0
     kdj_d: float = 50.0

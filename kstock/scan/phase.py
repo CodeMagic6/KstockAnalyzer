@@ -154,6 +154,15 @@ def classify_phase(df: pd.DataFrame, features: Features, params: dict[str, Any])
         f"最后一根{'收阳' if bar_bull >= 0.5 else '收阴'}"
         f"（实体 {float(getattr(features, 'body_ratio', 0.0)):.0%}）"
     )
+    # 摆动结构只写进理由（实测不能提升期望，不作为入场触发）
+    structure_note = ""
+    divergence = str(getattr(features, "divergence", "none"))
+    if divergence in ("rsi", "macd"):
+        structure_note = f"出现底背离（{'RSI' if divergence == 'rsi' else 'MACD'}），结构有转好迹象"
+    elif float(getattr(features, "failed_breakdown", 0.0)) >= 0.5:
+        structure_note = "跌破前低后又被收回（假破），空头动能可能不足"
+    elif float(getattr(features, "higher_low", 0.0)) >= 0.5:
+        structure_note = "最近一个摆动低点抬高，下跌结构出现松动"
     if reversal_pos > 0 and features.ema_fast < features.ema_slow and range_pos <= reversal_pos:
         return PhaseResult(
             phase="reversal",
@@ -164,6 +173,7 @@ def classify_phase(df: pd.DataFrame, features: Features, params: dict[str, Any])
                 f"阈值 {reversal_pos:.0%}）",
                 "该位置历史上更容易出现反弹，继续追空的风险明显偏高",
                 bar_note,
+                *([structure_note] if structure_note else []),
             ],
             side="bottom",
         )

@@ -116,6 +116,41 @@ def percentile_rank(series: pd.Series, window: int = 252) -> float:
     return float((window_data <= window_data.iloc[-1]).mean())
 
 
+def _collapse_pivots(
+    indices: list[int], values: np.ndarray, keep_min: bool, gap: int
+) -> list[int]:
+    """把挨在一起的摆动点合并成一个：平台/相等价位会产生连续「摆动点」，不合并会拿两个几乎同一位置的点做比较。"""
+    merged: list[int] = []
+    for i in indices:
+        if merged and i - merged[-1] < gap:
+            prev = merged[-1]
+            better = values[i] < values[prev] if keep_min else values[i] > values[prev]
+            if better:
+                merged[-1] = i
+            continue
+        merged.append(i)
+    return merged
+
+
+def swing_points(
+    low: pd.Series, high: pd.Series, window: int = 3
+) -> tuple[list[int], list[int]]:
+    """摆动点：前后各 window 根内的最低/最高点（只返回已确认的，避免未来函数）。"""
+    lows, highs = low.to_numpy(), high.to_numpy()
+    k = max(1, int(window))
+    swing_lows = [
+        i for i in range(k, len(lows) - k) if lows[i] == lows[i - k : i + k + 1].min()
+    ]
+    swing_highs = [
+        i for i in range(k, len(highs) - k) if highs[i] == highs[i - k : i + k + 1].max()
+    ]
+    gap = k * 2
+    return (
+        _collapse_pivots(swing_lows, lows, keep_min=True, gap=gap),
+        _collapse_pivots(swing_highs, highs, keep_min=False, gap=gap),
+    )
+
+
 @dataclass
 class Features:
     """单标的的最新因子快照。"""
@@ -146,6 +181,12 @@ class Features:
     high20_break: float = 0.0  # 收盘创 20 根新高=1
     low20_break: float = 0.0  # 收盘破 20 根新低=1
     range_pos: float = 0.5  # 近 N 根区间位置：0=下沿（贴近前低），1=上沿（贴近前高）
+    # 摆动结构（仅做提示与筛选，不参与打分：实测不能提升期望，见 README「结构信号」）
+    higher_low: float = 0.0  # 最近两个摆动低点抬高=1
+    divergence: str = "none"  # 底背离：rsi / macd / none
+    failed_breakdown: float = 0.0  # 近 10 根内跌破前低又收回（假破）=1
+    swing_low: float = 0.0  # 最近一个已确认摆动低点价格
+    swing_high: float = 0.0  # 最近一个已确认摆动高点价格
     bias_fast: float = 0.0  # 现价相对 EMA 快线的乖离（小数，-0.11 = 低于 EMA20 11%）
     # 最后一根 K 线的形态：阴阳与影线占比（都是相对当根振幅的小数）
     bar_bull: float = 0.5  # 1=阳线（收>开），0=阴线
@@ -202,6 +243,36 @@ def compute_features(df: pd.DataFrame, params: dict[str, Any]) -> Features:
     range_low = float(tail["low"].min())
     span = range_high - range_low
     range_pos = (close_last - range_low) / span if span > 0 else 0.5
+
+    # 摆动结构：最近两个已确认摆动低点 → 抬高/走低 + RSI/MACD 背离
+    rsi_series = rsi(close, params["rsi_window"])
+    swing_lows, swing_highs = swing_points(df["low"], df["high"], params.get("swing_window", 3))
+    higher_low = lower_low = 0.0
+    divergence = "none"
+    if len(swing_lows) >= 2:
+        first, second = swing_lows[-2], swing_lows[-1]
+        if float(df["low"].iloc[second]) < float(df["low"].iloc[first]):
+            lower_low = 1.0
+            if float(rsi_series.iloc[second]) > float(rsi_series.iloc[first]) + 1.0:
+                divergence = "rsi"
+            elif float(macd_hist.iloc[second]) > float(macd_hist.iloc[first]):
+                divergence = "macd"
+        elif float(df["low"].iloc[second]) > float(df["low"].iloc[first]):
+            higher_low = 1.0
+
+    # 假破：近 10 根内收盘跌破前 20 根最低，随后 5 根内又收回该低点上方
+    prev_low20_series = df["low"].rolling(20, min_periods=20).min().shift(1)
+    failed_breakdown = 0.0
+    for i in range(max(21, len(df) - 10), len(df) - 1):
+        level = prev_low20_series.iloc[i]
+        if pd.isna(level) or float(close.iloc[i]) >= float(level):
+            continue
+        if any(
+            float(close.iloc[j]) > float(level)
+            for j in range(i + 1, min(i + 6, len(df)))
+        ):
+            failed_breakdown = 1.0
+            break
     # 最后一根 K 线的OHLC形态：判断是止跌阳线/滞涨阴线还是长影线
     last_open = float(df["open"].iloc[-1])
     last_high = float(df["high"].iloc[-1])
@@ -248,4 +319,9 @@ def compute_features(df: pd.DataFrame, params: dict[str, Any]) -> Features:
         body_ratio=body_ratio,
         lower_wick=lower_wick,
         upper_wick=upper_wick,
+        higher_low=higher_low,
+        divergence=divergence,
+        failed_breakdown=failed_breakdown,
+        swing_low=float(df["low"].iloc[swing_lows[-1]]) if swing_lows else 0.0,
+        swing_high=float(df["high"].iloc[swing_highs[-1]]) if swing_highs else 0.0,
     )
