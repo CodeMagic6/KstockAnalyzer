@@ -91,7 +91,7 @@ def _cmd_scan(args: argparse.Namespace) -> int:
 
 def _cmd_list(args: argparse.Namespace) -> int:
     config = load_config(args.config)
-    for market in available_markets(include_dynamic=True):
+    for market in available_markets(include_dynamic=True, config=config):
         try:
             instruments = load_instruments(config, market)
         except (ValueError, DataUnavailable) as exc:

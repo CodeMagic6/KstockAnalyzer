@@ -63,6 +63,8 @@ DEFAULTS: dict[str, Any] = {
         # 回测成本（单边，基点，1bp = 0.01%）：手续费 + 滑点合计，按资产类别分档。
         # 只影响净收益统计，不改出场判定；填 0 或不给 = 毛利口径
         "cost_bps": {"equity": 5.0, "futures": 2.0, "forex": 1.5, "crypto": 10.0},
+        # 市场开关：不想看期货就关掉——「全部市场」扫描不再拉期货，市场下拉里也不出现期货分组
+        "enable_futures": True,
         # 按波段阶段覆盖风控倍数（回测结论：趋势段放宽止损后期望明显变好；
         # 突破初期放宽反而更差，所以保持原倍数不加成）
         "phase_risk": {
@@ -282,6 +284,7 @@ SETTINGS_SPEC: dict[str, dict[str, Any]] = {
         "tp_structure_min_rr": float,
         "trail_mode": str,
         "trail_trigger_r": float,
+        "enable_futures": bool,
     },
     "alerts": {
         "enabled": bool,

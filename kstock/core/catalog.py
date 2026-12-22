@@ -52,19 +52,34 @@ BUILTIN_UNIVERSE: dict[str, list[dict[str, str]]] = {
 }
 
 
-def available_markets(include_dynamic: bool = False) -> list[str]:
+def enabled_markets(config: dict[str, Any] | None = None) -> list[str]:
+    """按设置里的市场开关过滤（目前只有期货可以关掉，不想看期货就关掉它）。
+
+    关掉之后：「全部市场」扫描不再拉期货、市场下拉里也不再出现期货分组，
+    已缓存的期货行情文件不受影响（再打开就能直接用）。
+    """
+    scan = (config or {}).get("scan") or {}
+    markets = list(MARKET_ASSET_CLASS)
+    if not bool(scan.get("enable_futures", True)):
+        markets = [market for market in markets if market != "futures"]
+    return markets
+
+
+def available_markets(
+    include_dynamic: bool = False, config: dict[str, Any] | None = None
+) -> list[str]:
     """静态市场分组；include_dynamic=True 时带上全市场动态池（会联网/读缓存）。"""
-    markets = list(MARKET_ASSET_CLASS.keys())
+    markets = enabled_markets(config)
     if include_dynamic:
         markets.extend(universe_source.DYNAMIC_MARKETS)
     return markets
 
 
-def resolve_markets(market: str) -> list[str]:
+def resolve_markets(market: str, config: dict[str, Any] | None = None) -> list[str]:
     """支持 all、单市场与动态分组，返回市场分组列表。"""
     key = market.strip().lower()
     if key == "all":
-        return list(MARKET_ASSET_CLASS.keys())
+        return enabled_markets(config)
     if key in universe_source.DYNAMIC_MARKETS:
         return [key]
     if key not in MARKET_ASSET_CLASS:
@@ -72,6 +87,8 @@ def resolve_markets(market: str) -> list[str]:
             f"未知市场分组: {market}，可选: all/{'/'.join(MARKET_ASSET_CLASS)}"
             f"/{'/'.join(universe_source.DYNAMIC_MARKETS)}"
         )
+    if key not in enabled_markets(config):
+        raise ValueError(f"市场分组 {key} 已在设置里关闭（设置 → 扫描 → 期货）")
     return [key]
 
 
@@ -87,7 +104,7 @@ def load_instruments(config: dict[str, Any], market: str) -> list[Instrument]:
 
     configured = config.get("universe") or {}
     instruments: list[Instrument] = []
-    for group in resolve_markets(market):
+    for group in resolve_markets(market, config):
         asset_class = MARKET_ASSET_CLASS[group]
         rows = configured.get(group) or BUILTIN_UNIVERSE.get(group, [])
         for row in rows:

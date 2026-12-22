@@ -137,7 +137,7 @@ def create_app(config_path: str | None = None) -> FastAPI:
     reviewer = build_reviewer(config)
 
     index: dict[str, Instrument] = {}
-    for market in available_markets():
+    for market in available_markets(config=config):
         for instrument in load_instruments(config, market):
             index.setdefault(instrument.symbol, instrument)
 
@@ -155,7 +155,7 @@ def create_app(config_path: str | None = None) -> FastAPI:
         notifier = build_notifier(fresh, state_path=JOURNAL_DIR / "alert-state.json")
         reviewer = build_reviewer(fresh)
         rebuilt: dict[str, Instrument] = {}
-        for market in available_markets():
+        for market in available_markets(config=fresh):
             for instrument in load_instruments(fresh, market):
                 rebuilt.setdefault(instrument.symbol, instrument)
         index = rebuilt
@@ -188,7 +188,7 @@ def create_app(config_path: str | None = None) -> FastAPI:
     @app.get("/api/markets")
     def markets() -> dict[str, Any]:
         groups: list[dict[str, Any]] = []
-        for market in available_markets():
+        for market in available_markets(config=config):
             instruments = load_instruments(config, market)
             groups.append(
                 {

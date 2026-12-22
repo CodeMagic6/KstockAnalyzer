@@ -5,12 +5,37 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from kstock.core.catalog import BUILTIN_UNIVERSE, load_instruments, resolve_markets
+from kstock.core.catalog import (
+    BUILTIN_UNIVERSE,
+    available_markets,
+    enabled_markets,
+    load_instruments,
+    resolve_markets,
+)
 from kstock.core.models import AssetClass, DataUnavailable, Instrument, normalize_ohlcv
 
 
 def test_resolve_markets_all() -> None:
     assert resolve_markets("all") == ["us", "futures", "forex", "crypto"]
+
+
+def test_futures_switch_hides_market() -> None:
+    """设置里关掉期货后：不再出现在市场列表、扫 all 时也不拉期货，直接点名期货会报错。"""
+    closed = {"scan": {"enable_futures": False}}
+    assert "futures" not in enabled_markets(closed)
+    assert resolve_markets("all", closed) == ["us", "forex", "crypto"]
+    assert "futures" not in available_markets(config=closed)
+    with pytest.raises(ValueError):
+        resolve_markets("futures", closed)
+    # 其余市场不受影响，且默认（不写这个键）仍然包含期货
+    assert "forex" in enabled_markets(closed)
+    assert resolve_markets("all") == ["us", "futures", "forex", "crypto"]
+
+
+def test_futures_switch_removes_from_scan_pool() -> None:
+    closed = {"scan": {"enable_futures": False}}
+    instruments = load_instruments(closed, "all")
+    assert instruments and all(item.asset_class is not AssetClass.FUTURES for item in instruments)
 
 
 def test_resolve_markets_invalid() -> None:

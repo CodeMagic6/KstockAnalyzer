@@ -735,6 +735,29 @@ function jobCacheKey(market, timeframe, sliceSize, sliceIndex) {
   return `${market}|${timeframe}|${sliceSize ? offset : '-'}`;
 }
 
+// 市场下拉：按 /api/markets 的分组重建（保存设置后市场开关变了也要能即时生效）
+function fillMarketSelect(meta) {
+  const marketSelect = el('market');
+  const current = marketSelect.value || state.market;
+  marketSelect.innerHTML = '';
+  meta.markets.forEach((m) => {
+    const option = document.createElement('option');
+    option.value = m.key;
+    if (m.dynamic) {
+      const count = m.count ? m.count.toLocaleString('zh-CN') : '未缓存';
+      option.textContent = `${m.label}（${count} · 分片）`;
+      option.title = m.note || '';
+    } else {
+      option.textContent = `${m.label}（${m.count}）`;
+    }
+    marketSelect.appendChild(option);
+  });
+  const keys = meta.markets.map((m) => m.key);
+  marketSelect.value = keys.includes(current) ? current : 'all';
+  state.market = marketSelect.value;
+  syncSliceControls();
+}
+
 // totalOverride 用于首次扫描后拿到真实总数，重新生成分片下拉
 function syncSliceControls(totalOverride) {
   const meta = marketMeta(state.market);
@@ -1640,6 +1663,7 @@ function fillSettings(data) {
   el('setTpStructureMinRr').value = scan.tp_structure_min_rr ?? 1.5;
   el('setTrailMode').value = scan.trail_mode || 'ema';
   el('setTrailTrigger').value = scan.trail_trigger_r ?? 1.0;
+  el('setEnableFutures').checked = scan.enable_futures !== false;
   el('setBaseWindow').value = scan.base_window ?? 60;
   el('setBaseRange').value = scan.base_range_pct ?? 0.12;
   el('setBaseAtrMult').value = scan.base_atr_mult ?? 12;
@@ -1772,6 +1796,7 @@ function collectSettings() {
       tp_structure_min_rr: numValue('setTpStructureMinRr'),
       trail_mode: el('setTrailMode').value,
       trail_trigger_r: numValue('setTrailTrigger'),
+      enable_futures: el('setEnableFutures').checked,
     },
     phase_risk: {
       base: riskEntry('Base'),
@@ -1832,6 +1857,9 @@ async function saveSettings() {
     el('settingsMeta').textContent = result.message;
     // 改了扫描参数，旧结果不再可信：清掉前端缓存，下次扫描/切周期会拿新结果
     state.jobCache.clear();
+    // 市场开关（如期货）会改变下拉内容，重新拉一次分组并重建下拉
+    state.meta = await api('/api/markets');
+    fillMarketSelect(state.meta);
     toast(result.message);
   } catch (err) {
     el('settingsMeta').textContent = `保存失败：${err.message}`;
@@ -1860,20 +1888,7 @@ async function init() {
     const meta = await api('/api/markets');
     state.meta = meta;
     state.timeframe = meta.default_timeframe;
-    const marketSelect = el('market');
-    meta.markets.forEach((m) => {
-      const option = document.createElement('option');
-      option.value = m.key;
-      if (m.dynamic) {
-        const count = m.count ? m.count.toLocaleString('zh-CN') : '未缓存';
-        option.textContent = `${m.label}（${count} · 分片）`;
-        option.title = m.note || '';
-      } else {
-        option.textContent = `${m.label}（${m.count}）`;
-      }
-      marketSelect.appendChild(option);
-    });
-    syncSliceControls();
+    fillMarketSelect(meta);
     const tfSelect = el('timeframe');
     const chartTf = el('chartTimeframe');
     meta.timeframes.forEach((tf) => {
