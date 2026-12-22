@@ -24,7 +24,8 @@ scan:
   base_range_pct: 0.12        # 箱体振幅/现价 ≤ 该值才算收敛箱体
   base_atr_mult: 12           # 箱体振幅 ≤ N 倍 ATR（外汇等低波动品种必须看 ATR）
   breakout_recent: 5          # 最近 N 根内突破才算「刚突破」
-  breakout_standalone: true   # 没有收敛箱体也识别突破：趋势里首次收破前 N 根前高，判「突破初期」而非「趋势中段」
+  # 首次破位也算突破：没有收敛箱体时，最近 N 根内首次收破前 N 根极值且放量，也判「突破初期」
+  breakout_standalone: true
   breakout_volume_ratio: 1.2  # 独立突破要求的量能倍数（突破根量 / 前 N 根均量），0 = 不看量
   extended_atr: 6             # 偏离 EMA50 超过 N 倍 ATR 视为趋势末段
   extended_rsi: 78            # RSI 极值（多空对称，如 ≥78 或 ≤22）

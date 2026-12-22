@@ -353,14 +353,17 @@
           <label>箱体振幅上限 <input id="setBaseRange" type="number" min="0.01" max="1" step="0.01" /></label>
           <label>箱体 ATR 倍数 <input id="setBaseAtrMult" type="number" min="1" max="50" step="0.5" /></label>
           <label>突破回看(根) <input id="setBreakoutRecent" type="number" min="1" max="30" step="1" /></label>
-          <label class="check" title="开启后：趋势里首次收破前 N 根前高，判「突破初期」而不是「趋势中段」"><input id="setBreakoutStandalone" type="checkbox" /> 无箱体也识别突破</label>
+          <label class="check" title="开启后：不管有没有横盘箱体，只要最近几根里「第一次」收在前 N 根最高/最低价之外、且突破那根放量，也判「突破初期」（波段起点），而不是趋势中段。关闭则只有「先横盘收敛、再突破」才算。"><input id="setBreakoutStandalone" type="checkbox" /> 首次破前高/前低也算突破</label>
           <label>突破量能倍数 <input id="setBreakoutVolume" type="number" min="0" max="5" step="0.1" title="突破那根的量 / 前 N 根均量；0 表示不看量能" /></label>
           <label>延伸 ATR 倍数 <input id="setExtendedAtr" type="number" min="1" max="30" step="0.5" /></label>
           <label>RSI 极值 <input id="setExtendedRsi" type="number" min="50" max="95" step="1" /></label>
           <label title="现价在近 N 根最高/最低之间的位置：0=贴近前低，1=贴近前高">区间窗口(根) <input id="setRangeWindow" type="number" min="20" max="400" step="10" /></label>
           <label title="跌到区间下沿该比例以内、且均线仍是空头 → 判「潜在反转」，不再当趋势中段追空">反转位置阈值 <input id="setReversalPos" type="number" min="0.05" max="0.5" step="0.05" /></label>
           <label class="check" title="开启后：扫描结果只保留最后一根收阳的潜在反转，收阴的直接不显示（阶段分类本身不变）"><input id="setReversalBarConfirm" type="checkbox" /> 反转只留收阳</label>
-          <label title="顺势方向但现价离 EMA 快线超过该比例 → 已过冲，共振分扣 15%（只对趋势中段/末段生效）">追单乖离阈值 <input id="setChaseBiasLimit" type="number" min="0.02" max="0.5" step="0.01" /></label>
+          <label title="顺势方向但现价离 EMA 快线超过该比例 → 已过冲，理由里会提示追单风险（只提示，不扣分）">追单乖离阈值 <input id="setChaseBiasLimit" type="number" min="0.02" max="0.5" step="0.01" /></label>
+          <div class="set-note">
+            <b>首次破前高/前低也算突破</b>：不等横盘箱体形成，只要最近几根里第一次收在前 N 根最高（或最低）价之外、且突破那根量比达到「突破量能倍数」，就判「突破初期」；关掉后只有「先横盘收敛、再突破」才算。
+          </div>
         </div>
       </fieldset>
 

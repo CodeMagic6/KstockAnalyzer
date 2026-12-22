@@ -35,7 +35,7 @@ DEFAULTS: dict[str, Any] = {
         "base_range_pct": 0.12,  # 箱体振幅 / 现价 ≤ 该值才算收敛
         "base_atr_mult": 12.0,  # 箱体振幅 ≤ N 倍 ATR（外汇这类低波动必须看 ATR）
         "breakout_recent": 5,  # 最近 N 根内突破才算「刚突破」
-        "breakout_standalone": True,  # 没有收敛箱体也识别突破（趋势里直接破前高算突破初期）
+        "breakout_standalone": True,  # 首次破位也算突破：没有收敛箱体时，首次收破前 N 根极值且放量也判突破初期
         "breakout_volume_ratio": 1.2,  # 独立突破要求的量能倍数（突破根量 / 前 N 根均量），0 = 不看量
         "extended_atr": 6.0,  # 偏离 EMA50 超过 N 倍 ATR 视为延伸
         "extended_rsi": 78.0,  # RSI 极值阈值（多空对称）

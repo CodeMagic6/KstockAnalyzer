@@ -336,6 +336,10 @@ dialog::backdrop { background: rgba(4, 5, 7, .72); }
 .set-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--muted); }
 .set-grid label.check { flex-direction: row; align-items: center; gap: 6px; }
 .set-grid label.wide { grid-column: 1 / -1; }
+.set-grid .set-note {
+  grid-column: 1 / -1; font-size: 10.5px; line-height: 1.7; color: var(--muted);
+  border-left: 2px solid var(--border-strong); padding-left: 8px;
+}
 .set-grid input[type="text"], .set-grid input[type="number"],
 .set-grid input[type="password"], .set-grid select {
   background: var(--panel-2); border: 1px solid var(--border-strong); border-radius: 3px;
