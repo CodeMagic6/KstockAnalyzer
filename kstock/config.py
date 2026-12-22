@@ -49,6 +49,10 @@ DEFAULTS: dict[str, Any] = {
         # 多周期共振：日线方向与高一级周期（周线，由日线重采样得出）相反时的处理
         "mtf_filter": "off",  # off=不比较 / penalty=减分 / block=强制观望
         "mtf_penalty": 0.85,  # penalty 模式下逆风单的共振分系数
+        # 同板块/高相关去重：日收益相关性聚簇，每簇只留阶段分最高的一条
+        "dedupe_correlated": True,
+        "dedupe_corr_threshold": 0.8,  # 相关系数 ≥ 该值算同一簇
+        "dedupe_corr_window": 60,  # 用最近多少根日收益算相关性
         # 按波段阶段覆盖风控倍数（回测结论：趋势段放宽止损后期望明显变好；
         # 突破初期放宽反而更差，所以保持原倍数不加成）
         "phase_risk": {
@@ -164,6 +168,7 @@ def _normalize_scan_params(params: dict[str, Any]) -> dict[str, Any]:
         "breakout_recent",
         "range_window",
         "max_workers",
+        "dedupe_corr_window",
     ]
     for key in int_keys:
         out[key] = int(out[key])
@@ -182,6 +187,7 @@ def _normalize_scan_params(params: dict[str, Any]) -> dict[str, Any]:
         "reversal_range_pos",
         "chase_bias_limit",
         "mtf_penalty",
+        "dedupe_corr_threshold",
     ):
         out[key] = float(out[key])
     return out
@@ -242,6 +248,9 @@ SETTINGS_SPEC: dict[str, dict[str, Any]] = {
         "chase_bias_limit": float,
         "mtf_filter": str,
         "mtf_penalty": float,
+        "dedupe_correlated": bool,
+        "dedupe_corr_threshold": float,
+        "dedupe_corr_window": int,
     },
     "alerts": {
         "enabled": bool,

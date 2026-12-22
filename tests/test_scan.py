@@ -18,7 +18,10 @@ CONFIG = {
             {"symbol": "AAA", "name": "AAA", "source": "yfinance"},
             {"symbol": "BBB", "name": "BBB", "source": "yfinance"},
         ]
-    }
+    },
+    # 两个标的共用同一份行情时，日收益完全相关，默认会被同簇去重合并；
+    # 这里关掉去重来验证「每个标的各自出信号」的流程，去重见下面的专门用例
+    "scan": {"dedupe_correlated": False},
 }
 
 
@@ -165,6 +168,19 @@ def test_top_reversal_filter_keeps_bearish_bar(monkeypatch) -> None:
     assert [s.symbol for s in report.signals] == ["TOP_DOWN"]
     assert report.signals[0].phase == "reversal"
     assert report.signals[0].reversal_side == "top"
+
+
+def test_correlated_signals_are_deduped(monkeypatch, uptrend_df: pd.DataFrame) -> None:
+    """两个标的共用同一份行情 = 同一笔赌注：默认只留一条，重复项单独记下来。"""
+    monkeypatch.setattr(universe_module, "get_adapter", lambda instrument: FakeAdapter(uptrend_df))
+    report = universe_module.scan_market("us", "1d", {**CONFIG, "scan": {"dedupe_correlated": True}})
+
+    assert len(report.signals) == 1
+    assert len(report.duplicates) == 1
+    kept = report.signals[0]
+    assert kept.cluster_size == 2
+    assert kept.cluster_leader in {"AAA", "BBB"}
+    assert report.duplicates[0]["dup_of"] == kept.symbol
 
 
 def test_journal_roundtrip(monkeypatch, uptrend_df: pd.DataFrame, tmp_path: Path) -> None:

@@ -508,6 +508,16 @@ function mtfTag(signal) {
   return `<span class="tag ${cls}" title="${title}">${label}${dir === 'up' ? '↑' : '↓'}</span>`;
 }
 
+// 同簇去重标签：本簇还有几只相关标的被合并掉了（龙头/波动最大见信号理由）
+function clusterTag(signal) {
+  const size = Number(signal && signal.cluster_size) || 0;
+  if (size < 2) return '';
+  const leader = signal.cluster_leader || '—';
+  const volatile = signal.cluster_volatile || '—';
+  const title = `同簇 ${size} 只（同方向高相关），只保留阶段分最高的一条；簇内成交额最大 ${leader}（龙头）、波动最大 ${volatile}`;
+  return `<span class="tag mtf-ok" title="${title}">同簇×${size}</span>`;
+}
+
 function sortValue(signal, key) {
   if (key === 'phase') return signal.phase_score || 0;
   if (key === 'asset_class') return MARKET_LABEL[signal.asset_class] || signal.asset_class;
@@ -564,7 +574,7 @@ function renderTable(signals) {
       <td class="muted">${MARKET_LABEL[s.asset_class] || s.asset_class}</td>
       <td>${directionTag(s.direction)}</td>
       <td class="num"><span class="score-bar"><i style="width:${Math.max(2, s.score * 0.28)}px;background:${color}"></i>${s.score.toFixed(1)}</span></td>
-      <td><span class="tag phase-${s.phase || 'none'}" title="${phaseTitle}">${phaseLabel}</span>${mtfTag(s)}</td>
+      <td><span class="tag phase-${s.phase || 'none'}" title="${phaseTitle}">${phaseLabel}</span>${mtfTag(s)}${clusterTag(s)}</td>
       <td class="regime">${REGIME_LABEL[s.regime] || s.regime}</td>
       <td class="num">${fmtNum(s.price)}</td>
       <td class="num" style="color:#ef5350">${s.direction === 'none' ? '—' : fmtNum(s.stop_loss)}</td>
@@ -586,8 +596,10 @@ function renderTable(signals) {
   }
 
   const actionable = (signals || []).filter((s) => s.direction !== 'none').length;
+  const merged = (state.job && state.job.duplicates ? state.job.duplicates.length : 0);
+  const mergedText = merged ? ` · 同簇合并 ${merged} 条` : '';
   el('tableMeta').textContent = state.job
-    ? `共 ${signals.length} 条 · 可交易 ${actionable} · ${state.job.timeframe}`
+    ? `共 ${signals.length} 条 · 可交易 ${actionable} · ${state.job.timeframe}${mergedText}`
     : '—';
 }
 
@@ -1628,6 +1640,9 @@ function fillSettings(data) {
   el('setChaseBiasLimit').value = scan.chase_bias_limit ?? 0.1;
   el('setMtfFilter').value = scan.mtf_filter || 'off';
   el('setMtfPenalty').value = scan.mtf_penalty ?? 0.85;
+  el('setDedupeCorrelated').checked = scan.dedupe_correlated !== false;
+  el('setDedupeThreshold').value = scan.dedupe_corr_threshold ?? 0.8;
+  el('setDedupeWindow').value = scan.dedupe_corr_window ?? 60;
 
   // 按阶段风控：五个阶段各自的止损/止盈倍数与分数加成
   const risk = data.phase_risk || {};
@@ -1734,6 +1749,9 @@ function collectSettings() {
       chase_bias_limit: numValue('setChaseBiasLimit'),
       mtf_filter: el('setMtfFilter').value,
       mtf_penalty: numValue('setMtfPenalty'),
+      dedupe_correlated: el('setDedupeCorrelated').checked,
+      dedupe_corr_threshold: numValue('setDedupeThreshold'),
+      dedupe_corr_window: numValue('setDedupeWindow'),
     },
     phase_risk: {
       base: riskEntry('Base'),

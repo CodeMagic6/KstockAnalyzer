@@ -49,6 +49,8 @@ def test_scan_cache_reuse_and_force(monkeypatch) -> None:
     class _Report:
         signals: list = []
         errors: list = []
+        duplicates: list = []
+        clusters: list = []
 
         def sorted_signals(self) -> list:
             return []
@@ -103,6 +105,8 @@ def test_scan_cache_invalidated_by_settings(monkeypatch) -> None:
     class _Report:
         signals: list = []
         errors: list = []
+        duplicates: list = []
+        clusters: list = []
 
         def sorted_signals(self) -> list:
             return []

@@ -305,6 +305,16 @@ def format_facts(signal: dict[str, Any]) -> str:
         f"摆动结构：{_structure_text(signal)}（只作参考，不参与打分）",
         f"高一级周期：{_mtf_text(signal)}",
     ]
+    try:
+        cluster_size = int(signal.get("cluster_size") or 0)
+    except (TypeError, ValueError):
+        cluster_size = 0
+    if cluster_size >= 2:
+        lines.append(
+            f"同簇去重：同簇 {cluster_size} 只（同方向、日收益高相关），本条是阶段分最高的那只；"
+            f"簇内成交额最大 {signal.get('cluster_leader') or '—'}（龙头）、"
+            f"波动最大 {signal.get('cluster_volatile') or '—'}"
+        )
     if signal.get("phase_note"):
         lines.append(f"规则对阶段的备注：{signal['phase_note']}")
     reasons = signal.get("reasons") or []

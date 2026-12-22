@@ -43,6 +43,9 @@ class ScanJob:
     total: int = 0
     signals: list[dict[str, Any]] = field(default_factory=list)
     errors: list[dict[str, str]] = field(default_factory=list)
+    # 同板块/高相关去重：被收掉的重复项与簇结构（只用于界面说明，不进告警）
+    duplicates: list[dict[str, Any]] = field(default_factory=list)
+    clusters: list[dict[str, Any]] = field(default_factory=list)
     message: str = ""
     started_at: float = field(default_factory=time.time)
     finished_at: float | None = None
@@ -81,6 +84,8 @@ class ScanJob:
             "total": self.total,
             "signals": sorted(self.signals, key=lambda s: s["score"], reverse=True),
             "errors": list(self.errors),
+            "duplicates": list(self.duplicates),
+            "clusters": list(self.clusters),
             "message": self.message,
             "elapsed": round(end - self.started_at, 1),
             "finished_at": self.finished_at,
@@ -220,7 +225,9 @@ class ScanJobManager:
             with self._lock:
                 job.signals = [s.to_dict() for s in report.sorted_signals()]
                 job.errors = list(report.errors)
-                job.total = len(report.signals) + len(report.errors)
+                job.duplicates = list(report.duplicates)
+                job.clusters = list(report.clusters)
+                job.total = len(report.signals) + len(report.duplicates) + len(report.errors)
                 job.done = job.total
                 job.status = "done"
                 job.finished_at = time.time()

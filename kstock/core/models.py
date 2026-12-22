@@ -137,6 +137,10 @@ class Signal:
     mtf_dir: str = "none"  # up / down / none
     mtf_label: str = ""  # 中文名：周线 / 4小时线
     mtf_conflict: float = 0.0  # 1=本单方向与高一级周期相反（逆风）
+    # 同板块/高相关去重：同簇（含自己）条数；簇内成交额最大（龙头）与波动最大各一只
+    cluster_size: int = 0
+    cluster_leader: str = ""
+    cluster_volatile: str = ""
     # 摆动结构（提示用，不参与打分）
     higher_low: float = 0.0
     divergence: str = "none"  # 底背离：rsi / macd / none

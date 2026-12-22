@@ -388,6 +388,21 @@
       </fieldset>
 
       <fieldset>
+        <legend>同板块 / 高相关去重</legend>
+        <div class="set-grid">
+          <label class="check" title="开启后：同方向、日收益高度相关的一组信号只留一条，重复项不再进告警"><input id="setDedupeCorrelated" type="checkbox" /> 同簇只留一条</label>
+          <label title="日收益相关系数 ≥ 该值就算同一簇（只在同方向之间去重）">相关性阈值 <input id="setDedupeThreshold" type="number" min="0.3" max="0.99" step="0.05" /></label>
+          <label title="用最近多少根日收益算相关性">相关性窗口(根) <input id="setDedupeWindow" type="number" min="20" max="250" step="10" /></label>
+          <div class="set-note">
+            <b>5 个半导体同时给多单其实是一个仓位</b>：按日收益相关性聚簇，每簇只留阶段分最高的一条，
+            其余标成重复项（界面「同簇合并 N 条」），并给出簇内成交额最大（龙头）与 ATR% 最大（波动最大）各一只作参考。
+            组合层回测（美股 36 标的、2 年）里去重没有提高收益，也基本没降回撤——它是「别对同一笔赌注重复下注」的风控，
+            不是选股增强，关掉即可看到完整列表。
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset>
         <legend>按阶段风控（止损/止盈 ATR 倍数 · 分数加成）</legend>
         <div class="set-risk">
           <div class="risk-head"><span>阶段</span><span>止损</span><span>止盈</span><span>分数加成</span></div>

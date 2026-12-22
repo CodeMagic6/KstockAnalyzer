@@ -11,6 +11,7 @@ from ..adapters import get_adapter
 from ..config import load_config, score_weights, timeframe_params
 from ..core.catalog import load_instruments
 from ..core.models import DataUnavailable, Instrument, Signal
+from .cluster import SymbolStats, dedupe_correlated
 from .factors import compute_features
 from .phase import classify_phase
 from .regime import classify
@@ -22,6 +23,9 @@ class ScanReport:
     timeframe: str
     signals: list[Signal] = field(default_factory=list)
     errors: list[dict[str, str]] = field(default_factory=list)
+    # 同板块/高相关去重：被收掉的重复项，以及每个簇的保留者/龙头/波动最大
+    duplicates: list[dict[str, Any]] = field(default_factory=list)
+    clusters: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def actionable(self) -> list[Signal]:
@@ -35,6 +39,8 @@ class ScanReport:
             "timeframe": self.timeframe,
             "signals": [s.to_dict() for s in self.sorted_signals()],
             "errors": self.errors,
+            "duplicates": list(self.duplicates),
+            "clusters": list(self.clusters),
         }
 
 
@@ -44,14 +50,31 @@ def scan_symbol(
     params: dict[str, Any],
     weights: dict[str, float],
 ) -> Signal:
+    return scan_symbol_detail(instrument, timeframe, params, weights)[0]
+
+
+def scan_symbol_detail(
+    instrument: Instrument,
+    timeframe: str,
+    params: dict[str, Any],
+    weights: dict[str, float],
+) -> tuple[Signal, SymbolStats]:
+    """扫单个标的：除信号外，顺带带上相关性去重需要的日收益与成交额。
+
+    日收益与成交额都是同一次取数里算出来的，不额外请求行情源。
+    """
     adapter = get_adapter(instrument)
     df = adapter.fetch_ohlcv(instrument, timeframe, params["lookback"])
     features = compute_features(df, params, timeframe)
     regime_result = classify(features, params)
     phase_result = classify_phase(df, features, params)
-    return build_signal(
+    signal = build_signal(
         instrument, features, regime_result, params, weights, timeframe, phase=phase_result
     )
+    window = max(2, int(params.get("dedupe_corr_window", 60)))
+    returns = df["close"].pct_change().tail(window).dropna().tolist()
+    turnover = float((df["close"] * df["volume"]).tail(20).mean()) if "volume" in df else 0.0
+    return signal, SymbolStats(returns=returns, turnover=turnover)
 
 
 def keep_signal(signal: Signal, params: dict[str, Any]) -> bool:
@@ -102,6 +125,7 @@ def scan_market(
 
     signals_by_index: dict[int, Signal] = {}
     errors_by_index: dict[int, str] = {}
+    stats_by_symbol: dict[str, SymbolStats] = {}
     done = 0
 
     def run_one(index: int, instrument: Instrument) -> tuple[int, Signal | None, str | None]:
@@ -109,7 +133,9 @@ def scan_market(
             # 错峰启动：把请求摊开在若干个 interval 上，避免同一瞬间打满行情源
             time.sleep(interval * (index % workers))
         try:
-            return index, scan_symbol(instrument, tf, params, weights), None
+            signal, stats = scan_symbol_detail(instrument, tf, params, weights)
+            stats_by_symbol[instrument.symbol] = stats
+            return index, signal, None
         except DataUnavailable as exc:
             return index, None, str(exc)
         except Exception as exc:  # 兜底：任何单标的异常都不能中断全市场扫描
@@ -139,7 +165,20 @@ def scan_market(
                 done += 1
                 record(index, signal, error, done)
 
-    report.signals = [signals_by_index[i] for i in sorted(signals_by_index)]
+    signals = [signals_by_index[i] for i in sorted(signals_by_index)]
+    # 同板块/高相关去重：5 个半导体同时给多单其实是一个仓位，收成一条
+    if bool(params.get("dedupe_correlated", True)) and len(signals) >= 2:
+        result = dedupe_correlated(
+            signals,
+            stats_by_symbol,
+            threshold=float(params.get("dedupe_corr_threshold", 0.8)),
+            window=int(params.get("dedupe_corr_window", 60)),
+        )
+        signals = result.kept
+        report.duplicates = result.duplicates
+        report.clusters = result.clusters
+
+    report.signals = signals
     report.errors = [
         {"symbol": instruments[i].symbol, "error": errors_by_index[i]}
         for i in sorted(errors_by_index)
