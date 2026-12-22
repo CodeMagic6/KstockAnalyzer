@@ -111,6 +111,17 @@ def test_phase_risk_roundtrip(local_path) -> None:
     assert view["extended"]["tp_atr"] == DEFAULTS["scan"]["phase_risk"]["extended"]["tp_atr"]
 
 
+def test_auto_push_flag_roundtrip(local_path) -> None:
+    """总开关与「扫描完自动推送」是两个独立开关。"""
+    assert DEFAULTS["alerts"]["auto_push"] is True
+    save_settings({"alerts": {"enabled": True, "auto_push": False}})
+    merged = load_config()
+    assert merged["alerts"]["enabled"] is True
+    assert merged["alerts"]["auto_push"] is False
+    view = settings_view(merged)["alerts"]
+    assert view["enabled"] is True and view["auto_push"] is False
+
+
 def test_unknown_keys_ignored(local_path) -> None:
     save_settings({"scan": {"lookback": 300, "evil": "rm -rf"}})
     merged = load_config()

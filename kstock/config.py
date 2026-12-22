@@ -66,7 +66,9 @@ DEFAULTS: dict[str, Any] = {
         "regime": 20,
     },
     # 告警推送：目前只实现邮件渠道，其余渠道仅保留配置位
-    "alerts": {        "enabled": False,
+    "alerts": {        "enabled": False,  # 总开关：关掉则自动推送、手动推送、测试全部不发
+        # 扫描完是否自动推；关掉之后仍可在「告警」弹窗里手动推送与发测试
+        "auto_push": True,
         "min_score": 70.0,
         "dedupe_hours": 12.0,
         "max_per_message": 20,
@@ -214,6 +216,7 @@ SETTINGS_SPEC: dict[str, dict[str, Any]] = {
     },
     "alerts": {
         "enabled": bool,
+        "auto_push": bool,
         "min_score": float,
         "dedupe_hours": float,
         "max_per_message": int,

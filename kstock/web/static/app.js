@@ -1525,6 +1525,7 @@ function fillSettings(data) {
   });
 
   el('setAlertsEnabled').checked = !!alerts.enabled;
+  el('setAlertsAutoPush').checked = alerts.auto_push !== false;
   el('setAlertsMinScore').value = alerts.min_score ?? 70;
   el('setAlertsDedupe').value = alerts.dedupe_hours ?? 12;
   el('setAlertsMax').value = alerts.max_per_message ?? 20;
@@ -1598,6 +1599,7 @@ function collectSettings() {
     },
     alerts: {
       enabled: el('setAlertsEnabled').checked,
+      auto_push: el('setAlertsAutoPush').checked,
       min_score: numValue('setAlertsMinScore'),
       dedupe_hours: numValue('setAlertsDedupe'),
       max_per_message: numValue('setAlertsMax'),

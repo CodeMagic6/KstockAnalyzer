@@ -233,7 +233,10 @@ def create_app(config_path: str | None = None) -> FastAPI:
     @app.post("/api/scan")
     def start_scan(body: ScanRequest) -> dict[str, Any]:
         def push_alerts(job: Any) -> None:
-            # 扫描跑完自动推一次；推送失败只记日志，不影响扫描结果
+            # 扫描跑完按配置决定是否自动推；auto_push 关掉时仍可手动推送
+            alerts_cfg = config.get("alerts") or {}
+            if not alerts_cfg.get("auto_push", True):
+                return
             notifier.push(job.signals, reason=f"扫描完成 · {job.market} · {job.timeframe}")
 
         return jobs.start(

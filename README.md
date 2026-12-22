@@ -268,7 +268,8 @@ T+N 跟踪只复盘「已经记进账本的那几条」，样本少且带选择�
 
 ```yaml
 alerts:
-  enabled: true            # 总开关
+  enabled: true            # 告警总开关：关掉则自动推送、手动推送、测试全部不发
+  auto_push: true          # 扫描完自动推送；关掉后仍可在「告警」弹窗里手动推送/测试
   min_score: 70            # 只推分数 ≥ 该值的信号
   dedupe_hours: 12         # 同一标的+周期+方向+阶段在该窗口内只推一次
   max_per_message: 20      # 单封邮件最多列多少条

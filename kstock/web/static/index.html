@@ -386,7 +386,8 @@
       <fieldset>
         <legend>告警推送</legend>
         <div class="set-grid">
-          <label class="check"><input id="setAlertsEnabled" type="checkbox" /> 扫描完自动推送</label>
+          <label class="check" title="关掉后自动推送、手动推送、测试邮件全部不发"><input id="setAlertsEnabled" type="checkbox" /> 告警总开关</label>
+          <label class="check"><input id="setAlertsAutoPush" type="checkbox" /> 扫描完自动推送</label>
           <label>推送门槛 <input id="setAlertsMinScore" type="number" min="0" max="100" step="1" /></label>
           <label>去重(小时) <input id="setAlertsDedupe" type="number" min="1" max="168" step="1" /></label>
           <label>单封上限 <input id="setAlertsMax" type="number" min="1" max="100" step="1" /></label>
