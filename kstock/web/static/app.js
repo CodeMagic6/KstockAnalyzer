@@ -1398,7 +1398,7 @@ async function openReview(refresh = false) {
 
 /* ------------------------------ 策略回测 ------------------------------ */
 
-const BT_EXIT_LABEL = { tp: '止盈', sl: '止损', timeout: '到期', open: '未平仓' };
+const BT_EXIT_LABEL = { tp: '止盈', sl: '止损', trail: '跟踪止损', timeout: '到期', open: '未平仓' };
 
 function pctText(v) {
   if (v === null || v === undefined) return '—';
@@ -1627,6 +1627,8 @@ function fillSettings(data) {
   el('setTpAtr').value = scan.tp_atr ?? 2.5;
   el('setTpStructure').checked = scan.tp_structure !== false;
   el('setTpStructureMinRr').value = scan.tp_structure_min_rr ?? 1.5;
+  el('setTrailMode').value = scan.trail_mode || 'ema';
+  el('setTrailTrigger').value = scan.trail_trigger_r ?? 1.0;
   el('setBaseWindow').value = scan.base_window ?? 60;
   el('setBaseRange').value = scan.base_range_pct ?? 0.12;
   el('setBaseAtrMult').value = scan.base_atr_mult ?? 12;
@@ -1756,6 +1758,8 @@ function collectSettings() {
       dedupe_corr_window: numValue('setDedupeWindow'),
       tp_structure: el('setTpStructure').checked,
       tp_structure_min_rr: numValue('setTpStructureMinRr'),
+      trail_mode: el('setTrailMode').value,
+      trail_trigger_r: numValue('setTrailTrigger'),
     },
     phase_risk: {
       base: riskEntry('Base'),

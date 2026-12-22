@@ -38,7 +38,7 @@ from .scan.phase import classify_phase
 from .scan.regime import classify
 from .scan.score import build_signal
 
-EXIT_LABELS = {"tp": "止盈", "sl": "止损", "timeout": "到期平仓", "open": "未平仓"}
+EXIT_LABELS = {"tp": "止盈", "sl": "止损", "trail": "跟踪止损", "timeout": "到期平仓", "open": "未平仓"}
 GROUP_DIMS = ("phase_label", "direction", "asset_class")
 
 
@@ -59,7 +59,7 @@ class Trade:
     entry_price: float
     exit_at: str | None
     exit_price: float | None
-    exit_reason: str  # tp | sl | timeout | open
+    exit_reason: str  # tp | sl | trail | timeout | open
     bars_held: int
     return_pct: float
     mfe_pct: float
@@ -262,6 +262,9 @@ def replay_symbol(
         start = max(start, n - max_bars - 1)
 
     lookback = int(params.get("lookback", 320))
+    # 出场规则：ema = 盈利到 trail_trigger_r 倍风险后改用 EMA 快线跟踪止损、不设固定止盈
+    trail_mode = str(params.get("trail_mode", "off")).lower()
+    trail_trigger = float(params.get("trail_trigger_r", 1.0))
     trades: list[Trade] = []
     position: dict[str, Any] | None = None
     i = start
@@ -290,6 +293,8 @@ def replay_symbol(
                     "signal": signal,
                     "entry_index": entry_index,
                     "entry_price": entry_price,
+                    "stop": float(signal.stop_loss),
+                    "trailed": False,
                     "mfe": 0.0,
                     "mae": 0.0,
                 }
@@ -301,8 +306,13 @@ def replay_symbol(
         # 持仓中：每根都检查止损止盈，同根双触按先止损计
         long = position["signal"].direction == "long"
         entry_price = float(position["entry_price"])
-        stop = float(position["signal"].stop_loss)
-        target = float(position["signal"].take_profit)
+        stop = float(position["stop"])
+        original_stop = float(position["signal"].stop_loss)
+        # 跟踪止损模式下不设固定止盈（target 放到无穷远），让趋势单跑完
+        if trail_mode == "ema":
+            target = float("inf") if long else float("-inf")
+        else:
+            target = float(position["signal"].take_profit)
         high = float(df["high"].iloc[i])
         low = float(df["low"].iloc[i])
         close = float(df["close"].iloc[i])
@@ -313,16 +323,32 @@ def replay_symbol(
         position["mfe"] = max(position["mfe"], max(0.0, favorable))
         position["mae"] = max(position["mae"], max(0.0, adverse))
 
+        # 盈利够本之后把止损跟到 EMA 快线上：只朝有利方向移动，不会往回退
+        if trail_mode == "ema":
+            risk = abs(entry_price - original_stop)
+            gain = high - entry_price if long else entry_price - low
+            ema_value = float(bundle.ema_fast.iloc[i])
+            if risk > 0 and gain >= trail_trigger * risk and np.isfinite(ema_value):
+                if long and ema_value > stop:
+                    stop = ema_value
+                elif not long and ema_value < stop:
+                    stop = ema_value
+                position["stop"] = stop
+                if abs(stop - original_stop) > 1e-12:
+                    position["trailed"] = True
+
         exit_price: float | None = None
         exit_reason = ""
         if long:
             if low <= stop:
-                exit_price, exit_reason = stop, "sl"
+                exit_price = stop
+                exit_reason = "trail" if position["trailed"] else "sl"
             elif high >= target:
                 exit_price, exit_reason = target, "tp"
         else:
             if high >= stop:
-                exit_price, exit_reason = stop, "sl"
+                exit_price = stop
+                exit_reason = "trail" if position["trailed"] else "sl"
             elif low <= target:
                 exit_price, exit_reason = target, "tp"
 
@@ -418,13 +444,14 @@ def _max_drawdown_pct(trades: list[Trade]) -> float:
 
 
 def _stats(trades: list[Trade]) -> dict[str, Any]:
-    closed = [t for t in trades if t.exit_reason in ("tp", "sl", "timeout")]
+    closed = [t for t in trades if t.exit_reason in ("tp", "sl", "trail", "timeout")]
     if not closed:
         return {
             "trades": len(trades),
             "closed": 0,
             "tp": 0,
             "sl": 0,
+            "trail": 0,
             "timeout": 0,
             "win_rate": None,
             "avg_return": None,
@@ -435,8 +462,9 @@ def _stats(trades: list[Trade]) -> dict[str, Any]:
             "avg_bars": None,
             "max_drawdown": None,
         }
-    wins = [t for t in closed if t.exit_reason == "tp"]
-    losses = [t for t in closed if t.exit_reason == "sl"]
+    # 跟踪止损的出场可盈可亏，按收益正负归类；到期平仓仍算「没打出来」，不进胜率分母
+    wins = [t for t in closed if t.exit_reason == "tp" or (t.exit_reason == "trail" and t.return_pct > 0)]
+    losses = [t for t in closed if t.exit_reason == "sl" or (t.exit_reason == "trail" and t.return_pct <= 0)]
     returns = [t.return_pct for t in closed]
     gross_win = sum(t.return_pct for t in closed if t.return_pct > 0)
     gross_loss = abs(sum(t.return_pct for t in closed if t.return_pct < 0))
@@ -444,10 +472,11 @@ def _stats(trades: list[Trade]) -> dict[str, Any]:
     return {
         "trades": len(trades),
         "closed": len(closed),
-        "tp": len(wins),
-        "sl": len(losses),
-        "timeout": len(closed) - len(wins) - len(losses),
-        # 胜率只看真正触发止盈/止损的单，到期平仓算「没打出来」，不进分母
+        "tp": sum(1 for t in closed if t.exit_reason == "tp"),
+        "sl": sum(1 for t in closed if t.exit_reason == "sl"),
+        "trail": sum(1 for t in closed if t.exit_reason == "trail"),
+        "timeout": sum(1 for t in closed if t.exit_reason == "timeout"),
+        # 胜率只看真正触发止盈/止损（含跟踪止损）的单，到期平仓算「没打出来」，不进分母
         "win_rate": round(len(wins) / decided * 100.0, 2) if decided else None,
         "avg_return": round(float(np.mean(returns)), 2),
         "avg_win": round(float(np.mean([t.return_pct for t in wins])), 2) if wins else None,

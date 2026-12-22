@@ -345,6 +345,13 @@
           <label>止盈 ATR 倍数 <input id="setTpAtr" type="number" min="0.3" max="20" step="0.1" /></label>
           <label class="check" title="开启后：ATR 目标与前低/前高取较近者（做空看前 20 根低点与 52 周低点里最近的一道，做多反之），避免止盈价压在前低下方/前高上方"><input id="setTpStructure" type="checkbox" /> 止盈取结构位</label>
           <label title="结构位近到盈亏比不足该值时不改用结构位（仍用 ATR 目标），只在理由里提示空间要打折；0 = 不设门槛">结构位最小盈亏比 <input id="setTpStructureMinRr" type="number" min="0" max="5" step="0.1" /></label>
+          <label title="EMA 跟踪止损：盈利达到 N 倍风险后把止损跟到 EMA 快线，且不设固定止盈（回测 PF 1.29→1.42、回撤 48.9%→43.4%）">出场规则
+            <select id="setTrailMode">
+              <option value="ema">EMA 跟踪止损</option>
+              <option value="off">固定止盈止损</option>
+            </select>
+          </label>
+          <label title="盈利达到几倍风险后开始跟踪（1 = 赚够 1R 就把止损跟上）">跟踪触发(倍风险) <input id="setTrailTrigger" type="number" min="0.2" max="5" step="0.1" /></label>
         </div>
       </fieldset>
 

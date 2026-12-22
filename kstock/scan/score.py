@@ -313,6 +313,13 @@ def build_signal(
                     "仍用 ATR 目标，但这一段空间要打折看"
                 )
 
+    # 出场规则提示：跟踪止损模式下止盈价只是参考，实际按 EMA 快线跟踪
+    if direction != Direction.NONE.value and str(params.get("trail_mode", "off")).lower() == "ema":
+        reasons.append(
+            f"出场规则：盈利达到 {float(params.get('trail_trigger_r', 1.0)):g} 倍风险后改用 "
+            f"EMA{int(params['ema_fast'])} 跟踪止损、不再设固定止盈（上面止盈价仅作参考）"
+        )
+
     # 止盈空间：目标价越过 52 周极值等于要求先破前低/前高，实际达成概率会打折
     if direction == Direction.SHORT.value and features.dist_low52 > 0:
         low_52 = price * (1.0 - features.dist_low52 / 100.0)

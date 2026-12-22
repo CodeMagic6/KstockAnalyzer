@@ -56,6 +56,10 @@ DEFAULTS: dict[str, Any] = {
         # 止盈按结构位：ATR 目标与前低/前高取较近者（避免目标压在前低下方/前高上方）
         "tp_structure": True,
         "tp_structure_min_rr": 1.5,  # 结构位近到盈亏比不足该值就退回 ATR 目标（0 = 不设门槛）
+        # 出场规则：盈利达到 trail_trigger_r 倍风险后改用 EMA 快线跟踪止损、不设固定止盈
+        # （回测：PF 1.29→1.42、平均 +0.73%→+0.93%、回撤 48.9%→43.4%）
+        "trail_mode": "ema",  # ema=跟踪止损 / off=固定止盈止损
+        "trail_trigger_r": 1.0,
         # 按波段阶段覆盖风控倍数（回测结论：趋势段放宽止损后期望明显变好；
         # 突破初期放宽反而更差，所以保持原倍数不加成）
         "phase_risk": {
@@ -192,6 +196,7 @@ def _normalize_scan_params(params: dict[str, Any]) -> dict[str, Any]:
         "mtf_penalty",
         "dedupe_corr_threshold",
         "tp_structure_min_rr",
+        "trail_trigger_r",
     ):
         out[key] = float(out[key])
     return out
@@ -257,6 +262,8 @@ SETTINGS_SPEC: dict[str, dict[str, Any]] = {
         "dedupe_corr_window": int,
         "tp_structure": bool,
         "tp_structure_min_rr": float,
+        "trail_mode": str,
+        "trail_trigger_r": float,
     },
     "alerts": {
         "enabled": bool,

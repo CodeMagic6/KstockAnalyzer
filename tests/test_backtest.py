@@ -99,7 +99,7 @@ def test_replay_trades_invariants() -> None:
     open_prices = {ts.strftime("%Y-%m-%d %H:%M"): float(v) for ts, v in df["open"].items()}
     previous_exit: str | None = None
     for trade in trades:
-        assert trade.exit_reason in ("tp", "sl", "timeout", "open")
+        assert trade.exit_reason in ("tp", "sl", "trail", "timeout", "open")
         assert 1 <= trade.bars_held <= 15
         # 入场必须落在 K 线开盘价上（第 i 根收盘出信号，第 i+1 根开盘入场）
         assert trade.entry_price == pytest.approx(open_prices[trade.entry_at])
@@ -140,6 +140,41 @@ def test_summarize_stats() -> None:
     assert summary["profit_factor"] == pytest.approx(11.0 / 3.0, abs=0.01)
     # 等额本金曲线：1.05 -> 1.10 -> 1.07 -> 1.08，峰值 1.10，最大回撤 3/1.10
     assert summary["max_drawdown"] == pytest.approx(2.73, abs=0.01)
+
+
+def test_stats_treats_trail_exit_by_pnl_sign() -> None:
+    """跟踪止损的出场可盈可亏：按收益正负归类，但都算「打出来了」，进胜率分母。"""
+    trades = [
+        _trade(5.0, "tp", "2021-01-01"),
+        _trade(2.0, "trail", "2021-01-02"),
+        _trade(-1.5, "trail", "2021-01-03"),
+        _trade(0.8, "timeout", "2021-01-04"),
+    ]
+    summary = summarize(trades)["summary"]
+    assert summary["tp"] == 1 and summary["trail"] == 2 and summary["timeout"] == 1
+    # 胜率 = 止盈 1 笔 + 盈利的跟踪止损 1 笔，除以 (1 + 2) 笔已了结的
+    assert summary["win_rate"] == pytest.approx(66.67, abs=0.01)
+
+
+def test_trail_mode_runs_trend_without_fixed_take_profit() -> None:
+    """跟踪止损模式：不再有固定止盈出场，盈利够本后改用 EMA 跟踪（出现 trail 出场）。"""
+    df = make_df(seed=11)
+    off = replay_symbol(
+        INSTRUMENT, df, {**PARAMS, "trail_mode": "off"}, WEIGHTS, "1d", max_hold=15, max_bars=400
+    )
+    on = replay_symbol(
+        INSTRUMENT,
+        df,
+        {**PARAMS, "trail_mode": "ema", "trail_trigger_r": 1.0},
+        WEIGHTS,
+        "1d",
+        max_hold=15,
+        max_bars=400,
+    )
+
+    assert any(trade.exit_reason == "tp" for trade in off)
+    assert not any(trade.exit_reason == "tp" for trade in on)
+    assert any(trade.exit_reason == "trail" for trade in on)
 
 
 def test_summarize_groups_by_phase_and_direction() -> None:
