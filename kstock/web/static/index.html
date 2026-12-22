@@ -359,7 +359,7 @@
           <label>RSI 极值 <input id="setExtendedRsi" type="number" min="50" max="95" step="1" /></label>
           <label title="现价在近 N 根最高/最低之间的位置：0=贴近前低，1=贴近前高">区间窗口(根) <input id="setRangeWindow" type="number" min="20" max="400" step="10" /></label>
           <label title="跌到区间下沿该比例以内、且均线仍是空头 → 判「潜在反转」，不再当趋势中段追空">反转位置阈值 <input id="setReversalPos" type="number" min="0.05" max="0.5" step="0.05" /></label>
-          <label class="check" title="开启后：潜在反转要求最后一根收阳（多头回落到下沿要求收阴）；关闭则只看价格位置"><input id="setReversalBarConfirm" type="checkbox" /> 反转需 K 线确认</label>
+          <label class="check" title="开启后：扫描结果只保留最后一根收阳的潜在反转，收阴的直接不显示（阶段分类本身不变）"><input id="setReversalBarConfirm" type="checkbox" /> 反转只留收阳</label>
           <label title="顺势方向但现价离 EMA 快线超过该比例 → 已过冲，共振分扣 15%（只对趋势中段/末段生效）">追单乖离阈值 <input id="setChaseBiasLimit" type="number" min="0.02" max="0.5" step="0.01" /></label>
         </div>
       </fieldset>

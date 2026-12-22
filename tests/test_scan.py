@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from kstock.core.models import DataUnavailable, Direction
@@ -34,6 +35,39 @@ class BrokenAdapter:
         raise DataUnavailable("模拟失败")
 
 
+class SymbolFramesAdapter:
+    """按标的分发不同行情，用来对比「收阳 / 收阴」两个标的。"""
+
+    def __init__(self, frames: dict[str, pd.DataFrame]) -> None:
+        self.frames = frames
+
+    def fetch_ohlcv(self, instrument, timeframe: str, limit: int) -> pd.DataFrame:
+        return self.frames[instrument.symbol].tail(limit)
+
+
+def _downtrend_frame(*, bull_last: bool) -> pd.DataFrame:
+    """单边下跌，最后一根默认收阴；bull_last=True 时改成收阳。"""
+    rng = np.random.default_rng(5)
+    steps = np.full(320, -0.004) + rng.normal(0.0, 0.001, 320)
+    closes = 100.0 * np.cumprod(1.0 + steps)
+    if bull_last:
+        closes[-1] = closes[-2] * 1.01
+    index = pd.date_range("2023-01-02", periods=len(closes), freq="D")
+    close = pd.Series(closes, index=index)
+    open_ = close.shift(1).fillna(close.iloc[0])
+    high = pd.concat([open_, close], axis=1).max(axis=1) * 1.002
+    low = pd.concat([open_, close], axis=1).min(axis=1) * 0.998
+    return pd.DataFrame(
+        {
+            "open": open_,
+            "high": high,
+            "low": low,
+            "close": close,
+            "volume": pd.Series(1_000_000.0, index=index),
+        }
+    )
+
+
 def test_scan_market_produces_signal(monkeypatch, uptrend_df: pd.DataFrame) -> None:
     monkeypatch.setattr(universe_module, "get_adapter", lambda instrument: FakeAdapter(uptrend_df))
     report = universe_module.scan_market("us", "1d", CONFIG)
@@ -60,6 +94,36 @@ def test_report_json_serializable(monkeypatch, uptrend_df: pd.DataFrame) -> None
     report = universe_module.scan_market("us", "1d", CONFIG)
     payload = json.dumps(report.to_dict(), ensure_ascii=False)
     assert "signals" in payload and "errors" in payload
+
+
+def test_reversal_bar_filter_hides_bearish_reversal(monkeypatch) -> None:
+    """开关打开后：收阴的潜在反转不进扫描结果，收阳的保留；阶段分类不变。"""
+    frames = {
+        "BULL": _downtrend_frame(bull_last=True),
+        "BEAR": _downtrend_frame(bull_last=False),
+    }
+    monkeypatch.setattr(
+        universe_module, "get_adapter", lambda instrument: SymbolFramesAdapter(frames)
+    )
+    config = {
+        "universe": {
+            "us": [
+                {"symbol": "BULL", "name": "BULL", "source": "yfinance"},
+                {"symbol": "BEAR", "name": "BEAR", "source": "yfinance"},
+            ]
+        },
+        "scan": {"max_workers": 1, "request_interval": 0},
+    }
+
+    off = universe_module.scan_market("us", "1d", config)
+    assert {s.symbol for s in off.signals} == {"BULL", "BEAR"}
+    assert all(s.phase == "reversal" for s in off.signals)
+
+    on = universe_module.scan_market(
+        "us", "1d", {**config, "scan": {**config["scan"], "reversal_bar_confirm": True}}
+    )
+    assert [s.symbol for s in on.signals] == ["BULL"]
+    assert on.signals[0].phase == "reversal"
 
 
 def test_journal_roundtrip(monkeypatch, uptrend_df: pd.DataFrame, tmp_path: Path) -> None:

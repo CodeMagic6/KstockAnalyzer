@@ -152,52 +152,20 @@ def test_downtrend_at_range_low_is_reversal(params: dict) -> None:
     assert any("下沿" in reason for reason in result.reasons)
 
 
-def test_reversal_needs_bull_bar_when_switch_on(params: dict) -> None:
-    """开关打开后：贴下沿但最后一根收阴 → 不算潜在反转；改成收阳才算。"""
+def test_reversal_bar_switch_does_not_change_phase(params: dict) -> None:
+    """「反转只留收阳」只是扫描层筛选，开关不能改变阶段分类。"""
     rng = np.random.default_rng(5)
     steps = np.full(320, -0.004) + rng.normal(0.0, 0.001, 320)
-    closes = 100.0 * np.cumprod(1.0 + steps)
-    on = {**params, "reversal_bar_confirm": True}
+    df = _frame(100.0 * np.cumprod(1.0 + steps))
 
-    bearish_frame = _frame(closes)  # 连跌收阴
-    bearish = classify_phase(bearish_frame, compute_features(bearish_frame, on), on)
-    assert bearish.phase != "reversal"
+    off = classify_phase(df, compute_features(df, params), params)
+    on_params = {**params, "reversal_bar_confirm": True}
+    on = classify_phase(df, compute_features(df, on_params), on_params)
 
-    closes[-1] = closes[-2] * 1.01  # 最后一根改成收阳
-    bullish_frame = _frame(closes)
-    bullish = classify_phase(bullish_frame, compute_features(bullish_frame, on), on)
-    assert bullish.phase == "reversal"
-    assert any("止跌 K 线" in reason for reason in bullish.reasons)
-
-
-def test_uptrend_low_downgrade_can_require_bear_bar(params: dict) -> None:
-    """多头回落到下沿：开关打开后，只有收阴才把阶段分压到 35。"""
-    frame = _frame(np.linspace(100.0, 110.0, 30))
-    base = dict(
-        bars=30,
-        close=100.2,
-        ema_fast=105.0,
-        ema_slow=104.0,
-        ema_trend=101.0,
-        rsi=45.0,
-        atr=1.0,
-        atr_pct=0.01,
-        atr_percentile=0.5,
-        adx=22.0,
-        macd_hist=-0.1,
-        donchian_upper=110.0,
-        donchian_lower=100.0,
-        volume_ratio=1.0,
-        slope=0.0005,
-        range_pos=0.05,
-    )
-    on = {**params, "reversal_bar_confirm": True}
-
-    bullish_bar = classify_phase(frame, Features(**base, bar_bull=1.0), on)
-    assert bullish_bar.phase == "trend" and bullish_bar.score >= 50
-
-    bearish_bar = classify_phase(frame, Features(**base, bar_bull=0.0), on)
-    assert bearish_bar.phase == "trend" and bearish_bar.score < 40
+    assert off.phase == "reversal" and on.phase == "reversal"
+    assert off.score == on.score
+    # 分类不变，但理由里会写清最后一根的阴阳，方便判断为什么被筛选
+    assert any("最后一根收阴" in reason for reason in on.reasons)
 
 
 def test_uptrend_at_range_low_is_downgraded(params: dict) -> None:

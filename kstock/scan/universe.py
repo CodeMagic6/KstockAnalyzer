@@ -54,6 +54,19 @@ def scan_symbol(
     )
 
 
+def keep_signal(signal: Signal, params: dict[str, Any]) -> bool:
+    """扫描结果层的过滤：开关打开时，潜在反转只保留最后一根收阳的标的。
+
+    只影响「显不显示」，不改阶段分类本身——想看成色更纯的反转列表就开，
+    想连收阴的一起盯就关。
+    """
+    if not params.get("reversal_bar_confirm"):
+        return True
+    if signal.phase != "reversal":
+        return True
+    return float(getattr(signal, "bar_bull", 0.5)) >= 0.5
+
+
 # 进度回调：(已完成数, 总数, 当前标的, 该标的的信号或 None)
 ProgressCallback = Callable[[int, int, Instrument, Signal | None], None]
 
@@ -99,6 +112,9 @@ def scan_market(
             return index, None, f"未预期错误: {exc}"
 
     def record(index: int, signal: Signal | None, error: str | None, completed: int) -> None:
+        if signal is not None and not keep_signal(signal, params):
+            # 被 K 线条件筛掉的潜在反转：不进结果，也不占进度表的一行
+            signal = None
         if signal is not None:
             signals_by_index[index] = signal
         elif error is not None:
