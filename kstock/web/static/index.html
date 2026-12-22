@@ -238,7 +238,7 @@
       <span id="alertMeta" class="muted"></span>
     </div>
     <p class="muted">
-      配置在工具栏「设置 → 告警推送」里填（保存到 config/local.yaml），改完重启服务生效；
+      配置在工具栏「设置 → 告警推送」里填（保存到 config/local.yaml），保存后立即生效；
       渠道支持邮件 / 企业微信群机器人 / Server酱 / 通用 Webhook，可同时开多个，单个失败不影响其它。
       邮件授权码也可用环境变量 <code>KSTOCK_SMTP_PASSWORD</code>。
       开启后每次扫描完成会自动推送达标的新信号，同一标的同方向在去重窗口内只推一次。
@@ -254,7 +254,7 @@
     <div id="reviewBody" class="review-body">—</div>
     <p class="muted">
       模型只解释信号与排雷，分数、方向、止损止盈仍由规则引擎决定。
-      配置在工具栏「设置 → AI 复核」里填（保存到 config/local.yaml），重启服务生效；
+      配置在工具栏「设置 → AI 复核」里填（保存到 config/local.yaml），保存后立即生效；
       密钥也可用环境变量 <code>KSTOCK_LLM_API_KEY</code>。
     </p>
   </dialog>

@@ -366,7 +366,7 @@ def settings_view(config: dict[str, Any]) -> dict[str, Any]:
         "llm": llm_view,
         "universe": universe,
         "config_path": str(USER_CONFIG_PATH),
-        "restart_required": True,
+        "restart_required": False,
     }
 
 

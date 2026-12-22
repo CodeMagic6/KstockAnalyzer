@@ -139,6 +139,29 @@ def create_app(config_path: str | None = None) -> FastAPI:
         for instrument in load_instruments(config, market):
             index.setdefault(instrument.symbol, instrument)
 
+    def reload_config() -> None:
+        """重新读配置并重建依赖，保存设置后立即生效，不用重启进程。
+
+        这里用 nonlocal 重绑外层变量：所有接口都是 create_app 的闭包，
+        重绑后它们读到的就是新配置，不必逐个改成可变的容器。
+        """
+        nonlocal config, params, weights, notifier, reviewer, index
+        fresh = load_config(config_path)
+        config = fresh
+        params = scan_params(fresh)
+        weights = score_weights(fresh)
+        notifier = build_notifier(fresh, state_path=JOURNAL_DIR / "alert-state.json")
+        reviewer = build_reviewer(fresh)
+        rebuilt: dict[str, Instrument] = {}
+        for market in available_markets():
+            for instrument in load_instruments(fresh, market):
+                rebuilt.setdefault(instrument.symbol, instrument)
+        index = rebuilt
+        # 阈值/标的池变了，旧行情缓存与新配置对不上，整盘作废
+        candles.clear()
+        tracking_candles.clear()
+        backtest_candles.clear()
+
     app = FastAPI(title="KStock 看盘 API", version=VERSION)
 
     @app.middleware("http")
@@ -193,16 +216,18 @@ def create_app(config_path: str | None = None) -> FastAPI:
 
     @app.post("/api/settings")
     def post_settings(body: SettingsRequest) -> dict[str, Any]:
-        """保存设置到 config/local.yaml；配置在服务重启后生效。"""
+        """保存设置到 config/local.yaml，并立即热重载（不必重启服务）。"""
         payload = {key: value for key, value in body.model_dump().items() if value is not None}
         try:
             path = save_settings(payload)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        reload_config()
         return {
             "saved": True,
             "path": str(path),
-            "message": "已保存到 config/local.yaml，重启服务后生效",
+            "applied": True,
+            "message": "已保存到 config/local.yaml 并立即生效（行情缓存已清空）",
         }
 
     @app.post("/api/scan")

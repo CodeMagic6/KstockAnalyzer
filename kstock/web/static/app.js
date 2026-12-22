@@ -1569,7 +1569,7 @@ function fillSettings(data) {
 
   el('settingsStatus').innerHTML =
     `保存位置 <b>${data.config_path}</b><br>` +
-    '改完点「保存设置」，<b>重启服务</b>后生效（关掉启动窗口，重新运行 start_web.ps1）。';
+    '改完点「保存设置」<b>立即生效</b>，不用重启服务（行情缓存会一起清空）。';
 }
 
 function collectSettings() {

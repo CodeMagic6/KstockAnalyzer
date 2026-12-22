@@ -32,6 +32,11 @@ class TTLCache:
         with self._lock:
             self._store.pop(key, None)
 
+    def clear(self) -> None:
+        """配置改了之后整盘作废：旧行情是按旧阈值算的，留着会让人以为新配置没生效。"""
+        with self._lock:
+            self._store.clear()
+
     def stats(self) -> dict[str, Any]:
         with self._lock:
             now = time.time()
