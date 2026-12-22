@@ -919,17 +919,24 @@ function pickField(name) {
 function renderSuggest() {
   const box = el('fieldSuggest');
   const token = el('condField').value.trim().toLowerCase();
-  const items = (state.fields || [])
-    .filter((f) => !token || f.name.includes(token))
-    .slice(0, 8);
+  // 点开就看到全部字段（含说明），输入关键字按字段名/说明过滤
+  const items = (state.fields || []).filter(
+    (f) => !token || f.name.toLowerCase().includes(token) || (f.desc || '').includes(token),
+  );
   if (!items.length) {
     box.classList.add('hidden');
     box.innerHTML = '';
     return;
   }
-  box.innerHTML = items
-    .map((f) => `<div class="suggest-item" data-name="${f.name}"><b>${f.name}</b><span>${f.desc}</span></div>`)
-    .join('');
+  box.classList.add('fields');
+  box.innerHTML =
+    `<div class="suggest-hint">点击选择字段 · 共 ${items.length} 个${token ? '（已按关键字过滤）' : '，也可以直接输入过滤'}</div>` +
+    items
+      .map(
+        (f) =>
+          `<div class="suggest-item" data-name="${f.name}"><b>${f.name}</b><span>${f.desc}</span></div>`,
+      )
+      .join('');
   box.classList.remove('hidden');
   box.querySelectorAll('.suggest-item').forEach((node) => {
     // mousedown 早于 blur，先选中再让输入框失焦

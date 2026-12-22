@@ -191,6 +191,13 @@ button.ghost { background: transparent; border-color: var(--border); }
   box-shadow: 0 14px 30px rgba(0, 0, 0, .6);
 }
 .suggest.hidden { display: none; }
+/* 字段选择面板：一次能看十来个字段，多了就滚动 */
+.suggest.fields { max-height: 340px; }
+.suggest-hint {
+  position: sticky; top: 0; z-index: 1;
+  padding: 5px 10px; font-size: 10.5px; color: var(--muted);
+  background: #0d1014; border-bottom: 1px solid var(--border);
+}
 .suggest-item {
   display: flex; gap: 8px; align-items: baseline;
   padding: 5px 10px; cursor: pointer; font-size: 11.5px;
