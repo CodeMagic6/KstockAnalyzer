@@ -12,7 +12,7 @@ from ..config import load_config, score_weights, timeframe_params
 from ..core.catalog import load_instruments
 from ..core.models import DataUnavailable, Instrument, Signal
 from .cluster import SymbolStats, dedupe_correlated
-from .factors import compute_features
+from .factors import HIGHER_RULES, compute_features
 from .phase import classify_phase
 from .regime import classify
 from .score import build_signal
@@ -53,6 +53,22 @@ def scan_symbol(
     return scan_symbol_detail(instrument, timeframe, params, weights)[0]
 
 
+# 多周期共振要看高一级周期的 EMA50：lookback=320 根日线只有 64 周，EMA50 的种子
+# 偏差足以把方向判反（META 实测：64 周口径 EMA20 645.07 < EMA50 647.38 判成空头，
+# 用满 3 年约 156 周则是 645.07 > 639 的多头排列，和看盘软件一致）。
+# 日线本来就一次拉 3 年行情，这里取 900 根，周线 EMA50 有 150+ 周可用，
+# 其余指标（EMA/RSI/ATR）同样受益，也更接近回测「整段历史算一次」的口径。
+MTF_HISTORY_BARS = 900
+
+
+def _fetch_limit(params: dict[str, Any], timeframe: str) -> int:
+    """取多少根：至少 lookback 根；有高一级周期的周期多取一些，给周线 EMA 留够样本。"""
+    limit = int(params["lookback"])
+    if str(timeframe) in HIGHER_RULES:
+        limit = max(limit, MTF_HISTORY_BARS)
+    return limit
+
+
 def scan_symbol_detail(
     instrument: Instrument,
     timeframe: str,
@@ -64,7 +80,7 @@ def scan_symbol_detail(
     日收益与成交额都是同一次取数里算出来的，不额外请求行情源。
     """
     adapter = get_adapter(instrument)
-    df = adapter.fetch_ohlcv(instrument, timeframe, params["lookback"])
+    df = adapter.fetch_ohlcv(instrument, timeframe, _fetch_limit(params, timeframe))
     features = compute_features(df, params, timeframe)
     regime_result = classify(features, params)
     phase_result = classify_phase(df, features, params)

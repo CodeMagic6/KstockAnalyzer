@@ -124,6 +124,10 @@ HIGHER_RULES: dict[str, str] = {
     "4h": "1D",
     "1d": "W-FRI",  # 日线看周线
 }
+# 日线及以上的重采样规则：必须按「交易日」归桶。日线时间戳带开盘时刻（如 14:30），
+# 直接用 14:30 去 resample("W-FRI") 会把周五那根推进下一周（桶边界在周五 00:00），
+# 于是「本周收盘」实际取到了周四收盘，周线 EMA 一路错位——META 因此被错判成周线空头。
+DAY_RULES = frozenset({"1D", "W-FRI"})
 HIGHER_LABELS: dict[str, str] = {
     "15m": "小时线",
     "30m": "4小时线",
@@ -138,21 +142,32 @@ def higher_timeframe_bias(
 ) -> tuple[pd.Series, str]:
     """重采样出高一级周期，返回（逐根对齐的方向 up/down/none，中文标签）。
 
-    只认「已经收完」的高周期 K 线：高周期那根的结束时间不能晚于当前这根。
-    所以日线在周三看到的是上周的方向，周五收盘才用当周（含当根）的方向——
-    和回测里「第 i 根只用 i 之前的信息」口径一致。
-    高周期根数不足时给 none，调用方不做任何加减分。
+    只认「已经收完」的高周期 K 线：低周期在周期中途看到的是上一根已收完的高周期，
+    那根高周期收完的那一刻才用上它自己（此时它的收盘就是当前这根低周期的收盘，
+    不存在未来数据）。所以日线在周三看到的是上周方向，周五收盘才用当周方向。
+
+    对齐用的是高周期 K 线「实际收完的时间」（桶里最后一根低周期的时间戳），
+    不是它的事件标签：日线带 14:30 这类时刻，标签是当晚/当周零点的日期，
+    拿标签对齐会让「周五这根」永远晚一周才生效。
     """
     empty = pd.Series("none", index=df.index, dtype=object)
     rule = HIGHER_RULES.get(str(timeframe or ""))
     if not rule or not isinstance(df.index, pd.DatetimeIndex):
         return empty, ""
     label = HIGHER_LABELS.get(str(timeframe), "高周期")
-    bars = df.resample(rule).agg(
+
+    # 日线及以上按交易日归桶（丢掉 14:30 这类时刻），分钟线保持原时间戳
+    if rule in DAY_RULES:
+        keys = df.index.normalize()
+    else:
+        keys = df.index
+    keys = pd.DatetimeIndex(keys)
+    bars = df.set_axis(keys, axis=0).resample(rule).agg(
         {"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"}
     ).dropna(subset=["close"])
     if len(bars) < slow + 5:
         return empty, label
+
     direction = pd.Series(
         np.where(ema(bars["close"], fast) > ema(bars["close"], slow), "up", "down"),
         index=bars.index,
@@ -160,7 +175,19 @@ def higher_timeframe_bias(
     )
     # 开局几根高周期均线还没站稳，标 none，免得用半成品方向去扣分
     direction.iloc[:slow] = "none"
-    aligned = direction.reindex(direction.index.union(df.index)).ffill().reindex(df.index)
+
+    # 每根高周期 K 线「算数」的时间 = max(桶里最后一根低周期的时间戳, 桶标签)：
+    # - 已收完的周：最后一根日线（周五 14:30）晚于标签（周五 00:00）→ 周五收盘就能用本周；
+    # - 还没走完的周：最后一根日线早于标签 → 整周都不用，方向停在上周（不重绘）；
+    # - 4h 看日线同理：盘中只看到上一根已收完的日线，当天最后一根 4h 才切到当天。
+    last_ts = pd.Series(df.index, index=keys).groupby(pd.Grouper(freq=rule)).max()
+    last_ts = last_ts.reindex(bars.index)
+    ends = pd.concat([last_ts, pd.Series(bars.index, index=bars.index)], axis=1).max(axis=1)
+    timed = pd.Series(direction.to_numpy(), index=pd.DatetimeIndex(ends), dtype=object)
+    timed = timed[~timed.index.isna()]
+    if timed.empty:
+        return empty, label
+    aligned = timed.reindex(timed.index.union(df.index)).sort_index().ffill().reindex(df.index)
     return aligned.fillna("none").astype(object), label
 
 

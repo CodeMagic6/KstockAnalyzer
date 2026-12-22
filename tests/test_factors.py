@@ -154,3 +154,36 @@ def test_higher_timeframe_bias_ignores_unfinished_week() -> None:
     assert label == "周线"
     # 最后三天属于未收完的一周，用的仍是上周（收完的那周）的多头排列
     assert set(bias.iloc[-3:]) == {"up"}
+
+
+def test_higher_timeframe_bias_counts_friday_into_its_own_week() -> None:
+    """周五那根日线必须算进本周。
+
+    日线时间戳带开盘时刻，直接拿 14:30 去 resample("W-FRI") 会把周五推到下一周
+    （桶边界在周五 00:00），本周收盘实际取到周四收盘、方向整整晚一周——
+    META 就是这样被错判成「周线空头排列」的。
+    """
+    closes: list[float] = []
+    price = 100.0
+    for week in range(80):
+        price = 100.0 if week < 70 else 50.0  # 第 70 周直接腰斩，EMA20 当周就会跌破 EMA50
+        for _ in range(5):
+            closes.append(price)
+    index = pd.bdate_range("2020-01-06", periods=len(closes)).tz_localize("UTC") + pd.Timedelta(
+        hours=14, minutes=30  # 跟 Yahoo 日线一样带开盘时刻
+    )
+    close = pd.Series(np.asarray(closes, dtype="float64"), index=index)
+    frame = pd.DataFrame(
+        {
+            "open": close.shift(1).fillna(close.iloc[0]),
+            "high": close * 1.001,
+            "low": close * 0.999,
+            "close": close,
+            "volume": pd.Series(1_000_000.0, index=index),
+        }
+    )
+
+    bias, _ = higher_timeframe_bias(frame, "1d")
+    drop_friday = frame.index[70 * 5 - 1]  # 腰斩那周的周五（收盘已腰斩）
+    assert bias.loc[drop_friday] == "down", "周五收盘必须当周生效，不能拖到下周"
+    assert bias.iloc[-1] == "down"
