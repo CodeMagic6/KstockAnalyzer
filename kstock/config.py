@@ -122,6 +122,21 @@ DEFAULTS: dict[str, Any] = {
         "proxy": "",
         "cache_minutes": 60,
     },
+    # 行情本地缓存（parquet 落盘）：重启或换标的池不用重新拉，全市场扫描很吃网络
+    "cache": {
+        "enabled": True,
+        "dir": "",  # 空 = 仓库下的 cache/candles
+        "ttl_minutes": {  # 各周期有效期（分钟），文件修改时间即抓取时间
+            "15m": 30,
+            "30m": 30,
+            "1h": 60,
+            "4h": 120,
+            "1d": 720,
+            "1wk": 1440,
+            "1mo": 1440,
+            "1y": 1440,
+        },
+    },
 }
 
 
@@ -280,6 +295,9 @@ SETTINGS_SPEC: dict[str, dict[str, Any]] = {
         "temperature": float,
         "max_tokens": int,
         "proxy": str,
+    },
+    "cache": {
+        "enabled": bool,
     },
 }
 

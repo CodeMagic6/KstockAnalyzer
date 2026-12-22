@@ -356,6 +356,18 @@
       </fieldset>
 
       <fieldset>
+        <legend>行情本地缓存</legend>
+        <div class="set-grid">
+          <label class="check" title="把拉到的 OHLCV 落盘成 parquet（cache/candles），重启或换标的池不用重新拉；有效期按周期区分（分钟线 30~120 分钟、日线 12 小时、周月线 24 小时）"><input id="setCacheEnabled" type="checkbox" /> 启用本地行情缓存（parquet）</label>
+          <div class="set-note">
+            全市场扫描很吃网络：命中缓存就不再请求行情源，同一天内重复扫描几乎不碰网络。
+            界面上点<b>「开始扫描」= 强制刷新</b>，会绕过缓存重新拉一次并覆盖文件；
+            缓存只存原始 K 线，和阈值/打分参数无关，所以改设置不需要清缓存。
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset>
         <legend>波段阶段</legend>
         <div class="set-grid">
           <label>箱体窗口(根) <input id="setBaseWindow" type="number" min="20" max="300" step="5" /></label>

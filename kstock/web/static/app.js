@@ -1647,6 +1647,7 @@ function fillSettings(data) {
   el('setDedupeCorrelated').checked = scan.dedupe_correlated !== false;
   el('setDedupeThreshold').value = scan.dedupe_corr_threshold ?? 0.8;
   el('setDedupeWindow').value = scan.dedupe_corr_window ?? 60;
+  el('setCacheEnabled').checked = (data.cache || {}).enabled !== false;
 
   // 按阶段风控：五个阶段各自的止损/止盈倍数与分数加成
   const risk = data.phase_risk || {};
@@ -1711,7 +1712,7 @@ function fillSettings(data) {
   const savedAt = data.saved_at ? data.saved_at.replace('T', ' ') : '（还没有保存过）';
   el('settingsStatus').innerHTML =
     `保存位置 <b>${data.config_path}</b>　上次保存 <b>${savedAt}</b><br>` +
-    '改完点「保存设置」<b>立即生效</b>，不用重启服务（行情缓存会一起清空）；每次保存会留一份 .bak 备份。';
+    '改完点「保存设置」<b>立即生效</b>，不用重启服务（看盘内存缓存会清空；本地 parquet 行情缓存只存原始 K 线、与阈值无关，会保留）。每次保存会留一份 .bak 备份。';
 }
 
 function collectSettings() {
@@ -1767,6 +1768,9 @@ function collectSettings() {
       trend: riskEntry('Trend'),
       extended: riskEntry('Extended'),
       reversal: riskEntry('Reversal'),
+    },
+    cache: {
+      enabled: el('setCacheEnabled').checked,
     },
     alerts: {
       enabled: el('setAlertsEnabled').checked,

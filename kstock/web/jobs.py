@@ -12,9 +12,11 @@ import logging
 import threading
 import time
 import uuid
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
+from .. import cache
 from ..config import load_config, scan_params, score_weights, timeframe_params
 from ..core.catalog import load_instruments
 from ..core.models import DataUnavailable, Instrument, Signal
@@ -46,6 +48,7 @@ class ScanJob:
     # 同板块/高相关去重：被收掉的重复项与簇结构（只用于界面说明，不进告警）
     duplicates: list[dict[str, Any]] = field(default_factory=list)
     clusters: list[dict[str, Any]] = field(default_factory=list)
+    refresh: bool = False  # True = 强制刷新（扫描时绕过本地行情缓存）
     message: str = ""
     started_at: float = field(default_factory=time.time)
     finished_at: float | None = None
@@ -171,6 +174,7 @@ class ScanJobManager:
                 offset=max(0, int(offset)),
                 slice_size=max(0, int(slice_size)),
                 settings_key=settings_key,
+                refresh=bool(refresh),
             )
             try:
                 pool = load_instruments(cfg, market)
@@ -215,13 +219,15 @@ class ScanJobManager:
                     if signal is not None:
                         job.signals.append(signal.to_dict())
 
-            report = scan_market(
-                market=job.market,
-                timeframe=job.timeframe,
-                config=scan_config,
-                on_progress=on_progress,
-                instruments=job.instruments,
-            )
+            # refresh=True（界面「开始扫描」）= 强制刷新：连本地 parquet 缓存也绕过
+            with cache.bypass() if job.refresh else nullcontext():
+                report = scan_market(
+                    market=job.market,
+                    timeframe=job.timeframe,
+                    config=scan_config,
+                    on_progress=on_progress,
+                    instruments=job.instruments,
+                )
             with self._lock:
                 job.signals = [s.to_dict() for s in report.sorted_signals()]
                 job.errors = list(report.errors)
