@@ -146,6 +146,7 @@ class Features:
     high20_break: float = 0.0  # 收盘创 20 根新高=1
     low20_break: float = 0.0  # 收盘破 20 根新低=1
     range_pos: float = 0.5  # 近 N 根区间位置：0=下沿（贴近前低），1=上沿（贴近前高）
+    bias_fast: float = 0.0  # 现价相对 EMA 快线的乖离（小数，-0.11 = 低于 EMA20 11%）
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -225,4 +226,5 @@ def compute_features(df: pd.DataFrame, params: dict[str, Any]) -> Features:
         high20_break=1.0 if close_last >= prev_high20 else 0.0,
         low20_break=1.0 if close_last <= prev_low20 else 0.0,
         range_pos=max(0.0, min(1.0, range_pos)),
+        bias_fast=close_last / values["ema_fast"] - 1.0 if values["ema_fast"] else 0.0,
     )

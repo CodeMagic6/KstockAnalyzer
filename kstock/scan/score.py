@@ -149,6 +149,26 @@ def build_signal(
         elif direction != Direction.NONE.value:
             reasons.append(phase.note)
 
+    # 追单风险提示：顺势方向但短线乖离过大（离 EMA20 太远）= 已过冲，追进去容易吃反弹。
+    # 只做提示、不扣分：回测里扣 15% 对整体期望没有增益（781→779 笔，平均 0.70%→0.68%），
+    # 说明这类信号本身并不系统性更差，但值得在理由里标出来让人/模型多看一眼。
+    # 只对趋势中段/末段提示——突破初期的大乖离通常是突破本身。
+    bias_limit = float(params.get("chase_bias_limit", 0.10))
+    bias_fast = float(getattr(features, "bias_fast", 0.0))
+    overextended = (direction == Direction.SHORT.value and bias_fast <= -bias_limit) or (
+        direction == Direction.LONG.value and bias_fast >= bias_limit
+    )
+    if (
+        bias_limit > 0
+        and overextended
+        and phase is not None
+        and phase.phase in ("trend", "extended")
+    ):
+        reasons.append(
+            f"追单提示：短线乖离 {bias_fast * 100:+.1f}%（阈值 ±{bias_limit * 100:.0f}%），"
+            "已明显偏离 EMA 快线，注意超卖/超买反弹（本项不扣分）"
+        )
+
     # 按阶段的风控倍数与分数加成：趋势中段/末段放宽止损后回测期望明显变好
     risk = _phase_risk(params, phase)
     sl_mult = float(risk.get("sl_atr", params["sl_atr"]))
@@ -214,6 +234,22 @@ def build_signal(
     reward = abs(take_profit - price)
     risk_reward = reward / risk if risk > 0 else 0.0
 
+    # 止盈空间：目标价越过 52 周极值等于要求先破前低/前高，实际达成概率会打折
+    if direction == Direction.SHORT.value and features.dist_low52 > 0:
+        low_52 = price * (1.0 - features.dist_low52 / 100.0)
+        if take_profit < low_52:
+            reasons.append(
+                f"止盈 {take_profit:.4f} 落在 52 周低点 {low_52:.4f} 之下（需先破前低），"
+                "下方空间存疑，可考虑用前低上方作为实际目标"
+            )
+    elif direction == Direction.LONG.value and features.dist_high52 > 0:
+        high_52 = price * (1.0 + features.dist_high52 / 100.0)
+        if take_profit > high_52:
+            reasons.append(
+                f"止盈 {take_profit:.4f} 落在 52 周高点 {high_52:.4f} 之上（需先破前高），"
+                "上方空间存疑，可考虑用前高下方作为实际目标"
+            )
+
     return Signal(
         symbol=instrument.symbol,
         name=instrument.name,
@@ -246,4 +282,5 @@ def build_signal(
         high20_break=features.high20_break,
         low20_break=features.low20_break,
         range_pos=features.range_pos,
+        bias_fast=features.bias_fast,
     )

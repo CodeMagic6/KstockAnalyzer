@@ -146,7 +146,7 @@ def classify_phase(df: pd.DataFrame, features: Features, params: dict[str, Any])
     range_pos = float(getattr(features, "range_pos", 0.5))
     reversal_pos = float(params.get("reversal_range_pos", 0.2))
     range_window = int(params.get("range_window", 120))
-    if features.ema_fast < features.ema_slow and range_pos <= reversal_pos:
+    if reversal_pos > 0 and features.ema_fast < features.ema_slow and range_pos <= reversal_pos:
         return PhaseResult(
             phase="reversal",
             score=42.0,
@@ -177,7 +177,7 @@ def classify_phase(df: pd.DataFrame, features: Features, params: dict[str, Any])
             reasons=reasons,
         )
 
-    if features.ema_fast > features.ema_slow and range_pos <= reversal_pos:
+    if reversal_pos > 0 and features.ema_fast > features.ema_slow and range_pos <= reversal_pos:
         return PhaseResult(
             phase="trend",
             score=35.0,

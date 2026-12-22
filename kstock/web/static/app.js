@@ -1575,6 +1575,7 @@ function fillSettings(data) {
   el('setExtendedRsi').value = scan.extended_rsi ?? 78;
   el('setRangeWindow').value = scan.range_window ?? 120;
   el('setReversalPos').value = scan.reversal_range_pos ?? 0.2;
+  el('setChaseBiasLimit').value = scan.chase_bias_limit ?? 0.1;
 
   // 按阶段风控：五个阶段各自的止损/止盈倍数与分数加成
   const risk = data.phase_risk || {};
@@ -1671,6 +1672,7 @@ function collectSettings() {
       extended_rsi: numValue('setExtendedRsi'),
       range_window: numValue('setRangeWindow'),
       reversal_range_pos: numValue('setReversalPos'),
+      chase_bias_limit: numValue('setChaseBiasLimit'),
     },
     phase_risk: {
       base: riskEntry('Base'),

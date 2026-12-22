@@ -33,6 +33,8 @@ def make_signal(**overrides) -> dict:
         "dist_low52": 12.5,
         "high20_break": 0.0,
         "low20_break": 1.0,
+        "range_pos": 0.12,
+        "bias_fast": -0.11,
         "phase": "trend",
         "phase_label": "趋势中段",
         "phase_score": 78.0,
@@ -82,6 +84,10 @@ def test_facts_contain_key_numbers() -> None:
     assert "距 52 周高：3.20%" in facts  # 本就是百分点，不能再乘 100
     assert "320.00%" not in facts
     assert "ADX 52.1 且均线空头" in facts
+    # 区间位置与短线乖离要进事实清单，模型才不会把「贴前低」误读成趋势中段
+    assert "区间位置：12.00%" in facts
+    assert "短线乖离（相对 EMA 快线）：-11.00%" in facts
+    assert "不是字段缺失" in facts
 
 
 def test_review_is_cached_per_signal_snapshot() -> None:

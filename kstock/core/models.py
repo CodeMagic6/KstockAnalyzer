@@ -143,6 +143,7 @@ class Signal:
     high20_break: float = 0.0
     low20_break: float = 0.0
     range_pos: float = 0.5  # 近 N 根区间位置：0=贴近前低，1=贴近前高
+    bias_fast: float = 0.0  # 现价相对 EMA 快线的乖离（小数，-0.11 = 低于 EMA20 11%）
     created_at: str = field(
         default_factory=lambda: datetime.now(timezone.utc).isoformat(timespec="seconds")
     )
@@ -175,6 +176,7 @@ class Signal:
             "high20_break",
             "low20_break",
             "range_pos",
+            "bias_fast",
         ):
             data[key] = round(float(data[key]), 4)
         return data

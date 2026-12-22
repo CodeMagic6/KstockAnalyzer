@@ -291,7 +291,10 @@ def format_facts(signal: dict[str, Any]) -> str:
         f"KDJ：K {_num(signal.get('kdj_k'), 1)} / D {_num(signal.get('kdj_d'), 1)} / J {_num(signal.get('kdj_j'), 1)}",
         f"近 5 根涨跌：{_pct(signal.get('chg_5'))}　近 20 根涨跌：{_pct(signal.get('chg_20'))}",
         f"距 52 周高：{_pct_point(signal.get('dist_high52'))}　距 52 周低：{_pct_point(signal.get('dist_low52'))}　"
-        f"20 根新高/新低：{signal.get('high20_break')}/{signal.get('low20_break')}",
+        f"20 根新高/新低：{signal.get('high20_break')}/{signal.get('low20_break')}"
+        "（收盘口径，0 表示这根没有创新高/新低，不是字段缺失）",
+        f"近 N 根区间位置：{_pct(signal.get('range_pos'))}（0=贴近区间前低，1=贴近前高）　"
+        f"短线乖离（相对 EMA 快线）：{_pct_signed(signal.get('bias_fast'))}",
     ]
     if signal.get("phase_note"):
         lines.append(f"规则对阶段的备注：{signal['phase_note']}")
@@ -359,6 +362,16 @@ def _pct(value: Any) -> str:
         return "—"
     try:
         return f"{float(value) * 100:.2f}%"
+    except (TypeError, ValueError):
+        return "—"
+
+
+def _pct_signed(value: Any) -> str:
+    """带正负号的小数百分比（乖离看方向）。"""
+    if value is None:
+        return "—"
+    try:
+        return f"{float(value) * 100:+.2f}%"
     except (TypeError, ValueError):
         return "—"
 

@@ -147,6 +147,113 @@ def test_reversal_phase_penalizes_score(params: dict, weights: dict) -> None:
     assert any("潜在反转" in reason for reason in signal.reasons)
 
 
+def test_chase_bias_is_flagged(params: dict, weights: dict) -> None:
+    """顺势但短线乖离过大（离 EMA 快线 > 10%）：只提示追单风险，不改分数。"""
+    features = make_features(
+        close=90.0,
+        ema_fast=92.0,
+        ema_slow=96.0,
+        ema_trend=102.0,
+        slope=-0.0009,
+        macd_hist=-0.4,
+        rsi=38.0,
+        donchian_upper=104.0,
+        donchian_lower=91.0,
+        bias_fast=-0.12,
+    )
+    plain = run(features, params, weights)
+    phase = PhaseResult(phase="trend", score=55.0, note="趋势中段", reasons=["均线空头"])
+    signal = build_signal(
+        make_instrument(),
+        features,
+        classify(features, params),
+        params,
+        weights,
+        "1d",
+        phase=phase,
+    )
+
+    assert signal.direction == Direction.SHORT.value
+    assert signal.score == pytest.approx(plain.score, rel=1e-2)
+    assert any("追单提示" in reason for reason in signal.reasons)
+
+
+def test_chase_bias_not_applied_to_breakout(params: dict, weights: dict) -> None:
+    """突破初期的大乖离是突破本身，不该被追单扣分。"""
+    features = make_features(
+        close=90.0,
+        ema_fast=92.0,
+        ema_slow=96.0,
+        ema_trend=102.0,
+        slope=-0.0009,
+        macd_hist=-0.4,
+        rsi=38.0,
+        donchian_upper=104.0,
+        donchian_lower=91.0,
+        bias_fast=-0.12,
+    )
+    plain = run(features, params, weights)
+    phase = PhaseResult(phase="breakout", score=90.0, note="下破箱体", reasons=["下破"])
+    signal = build_signal(
+        make_instrument(),
+        features,
+        classify(features, params),
+        params,
+        weights,
+        "1d",
+        phase=phase,
+    )
+
+    assert signal.score == pytest.approx(plain.score, rel=1e-2)
+    assert not any("乖离" in reason for reason in signal.reasons)
+
+
+def test_chase_bias_limit_zero_disables_guard(params: dict, weights: dict) -> None:
+    """阈值填 0 = 关闭追单扣分，不能被当成「任何负乖离都算过冲」。"""
+    features = make_features(
+        close=90.0,
+        ema_fast=92.0,
+        ema_slow=96.0,
+        ema_trend=102.0,
+        slope=-0.0009,
+        macd_hist=-0.4,
+        rsi=38.0,
+        donchian_upper=104.0,
+        donchian_lower=91.0,
+        bias_fast=-0.12,
+    )
+    phase = PhaseResult(phase="trend", score=55.0, note="趋势中段", reasons=["均线空头"])
+    signal = build_signal(
+        make_instrument(),
+        features,
+        classify(features, params),
+        {**params, "chase_bias_limit": 0.0},
+        weights,
+        "1d",
+        phase=phase,
+    )
+    assert not any("乖离" in reason for reason in signal.reasons)
+
+
+def test_take_profit_beyond_52w_low_is_flagged(params: dict, weights: dict) -> None:
+    """止盈价落在 52 周低点之下：需要先破前低，理由里要提示空间存疑。"""
+    features = make_features(
+        close=90.0,
+        ema_fast=92.0,
+        ema_slow=96.0,
+        ema_trend=102.0,
+        slope=-0.0009,
+        macd_hist=-0.4,
+        rsi=38.0,
+        donchian_upper=104.0,
+        donchian_lower=91.0,
+        dist_low52=3.0,
+    )
+    signal = run(features, params, weights)
+    assert signal.direction == Direction.SHORT.value
+    assert any("下方空间存疑" in reason for reason in signal.reasons)
+
+
 def test_phase_risk_overrides_stops(params: dict, weights: dict) -> None:
     """趋势中段用更宽的 2.0/4.0 倍数（回测结论），而不是全局的 1.5/2.5。"""
     features = make_features()

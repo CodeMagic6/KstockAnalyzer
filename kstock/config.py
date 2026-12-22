@@ -41,6 +41,7 @@ DEFAULTS: dict[str, Any] = {
         "extended_rsi": 78.0,  # RSI 极值阈值（多空对称）
         "range_window": 120,  # 区间位置回看窗口（根）：现价在近 N 根高低点之间的位置
         "reversal_range_pos": 0.2,  # 跌到区间下沿该比例内（0.2 = 下 20%）视为潜在反转
+        "chase_bias_limit": 0.10,  # 追单提示阈值：顺势方向离 EMA 快线超过该比例时在理由里标注（不扣分）
         # 按波段阶段覆盖风控倍数（回测结论：趋势段放宽止损后期望明显变好；
         # 突破初期放宽反而更差，所以保持原倍数不加成）
         "phase_risk": {
@@ -170,6 +171,7 @@ def _normalize_scan_params(params: dict[str, Any]) -> dict[str, Any]:
         "extended_atr",
         "extended_rsi",
         "reversal_range_pos",
+        "chase_bias_limit",
     ):
         out[key] = float(out[key])
     return out
@@ -225,6 +227,7 @@ SETTINGS_SPEC: dict[str, dict[str, Any]] = {
         "extended_rsi": float,
         "range_window": int,
         "reversal_range_pos": float,
+        "chase_bias_limit": float,
     },
     "alerts": {
         "enabled": bool,

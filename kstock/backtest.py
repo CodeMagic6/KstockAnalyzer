@@ -199,6 +199,7 @@ def features_at(
         high20_break=1.0 if close >= prev_high20 else 0.0,
         low20_break=1.0 if close <= prev_low20 else 0.0,
         range_pos=max(0.0, min(1.0, range_pos)),
+        bias_fast=close / value(bundle.ema_fast) - 1.0 if value(bundle.ema_fast) else 0.0,
     )
 
 
