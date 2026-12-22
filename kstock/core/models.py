@@ -126,7 +126,8 @@ class Signal:
     rsi: float
     volume_ratio: float
     reasons: list[str] = field(default_factory=list)
-    # 波段阶段：base(箱体) / breakout(突破初期) / trend(趋势中段) / extended(趋势末段) / none
+    # 波段阶段：base(箱体) / breakout(突破初期) / trend(趋势中段) / extended(趋势末段) /
+    # reversal(跌到区间下沿的潜在反转) / none
     phase: str = "none"
     phase_label: str = ""
     phase_score: float = 0.0
@@ -141,6 +142,7 @@ class Signal:
     dist_low52: float = 0.0
     high20_break: float = 0.0
     low20_break: float = 0.0
+    range_pos: float = 0.5  # 近 N 根区间位置：0=贴近前低，1=贴近前高
     created_at: str = field(
         default_factory=lambda: datetime.now(timezone.utc).isoformat(timespec="seconds")
     )
@@ -172,6 +174,7 @@ class Signal:
             "dist_low52",
             "high20_break",
             "low20_break",
+            "range_pos",
         ):
             data[key] = round(float(data[key]), 4)
         return data

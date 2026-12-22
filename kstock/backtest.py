@@ -163,6 +163,12 @@ def features_at(
     prev_low20 = float(df["low"].iloc[max(0, i - 20) : i].min()) if i > 0 else close
     base_5 = float(df["close"].iloc[i - 5]) if i >= 5 else close
     base_20 = float(df["close"].iloc[i - 20]) if i >= 20 else close
+    # 区间位置：只看当前这根及之前 N 根，和 compute_features 口径一致
+    range_window = int(params.get("range_window", 120))
+    range_high = float(df["high"].iloc[max(0, i - range_window + 1) : i + 1].max())
+    range_low = float(df["low"].iloc[max(0, i - range_window + 1) : i + 1].min())
+    range_span = range_high - range_low
+    range_pos = (close - range_low) / range_span if range_span > 0 else 0.5
 
     def value(series: pd.Series) -> float:
         return float(series.iloc[i])
@@ -192,6 +198,7 @@ def features_at(
         dist_low52=(close - lo_52) / close * 100.0,
         high20_break=1.0 if close >= prev_high20 else 0.0,
         low20_break=1.0 if close <= prev_low20 else 0.0,
+        range_pos=max(0.0, min(1.0, range_pos)),
     )
 
 

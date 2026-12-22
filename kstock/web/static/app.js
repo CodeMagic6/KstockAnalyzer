@@ -3,7 +3,7 @@
 const MARKET_LABEL = { us: '美股', futures: '期货', forex: '外汇', crypto: '加密' };
 const DIR_LABEL = { long: '做多', short: '做空', none: '观望' };
 const REGIME_LABEL = { trend_up: '上升趋势', trend_down: '下降趋势', range: '震荡', high_vol: '高波动' };
-const PHASE_LABEL = { base: '箱体整理', breakout: '突破初期', trend: '趋势中段', extended: '趋势末段', none: '—' };
+const PHASE_LABEL = { base: '箱体整理', breakout: '突破初期', trend: '趋势中段', extended: '趋势末段', reversal: '潜在反转', none: '—' };
 const DIR_COLOR = { long: '#26a69a', short: '#ef5350', none: '#8a8f98' };
 const CHART_TYPES = ['candle', 'ohlc', 'line'];
 // 账本里存的是资产类别，界面市场分组的 key 与之不同，单独映射
@@ -1573,14 +1573,30 @@ function fillSettings(data) {
   el('setBreakoutVolume').value = scan.breakout_volume_ratio ?? 1.2;
   el('setExtendedAtr').value = scan.extended_atr ?? 6;
   el('setExtendedRsi').value = scan.extended_rsi ?? 78;
+  el('setRangeWindow').value = scan.range_window ?? 120;
+  el('setReversalPos').value = scan.reversal_range_pos ?? 0.2;
 
-  // 按阶段风控：四个阶段各自的止损/止盈倍数与分数加成
+  // 按阶段风控：五个阶段各自的止损/止盈倍数与分数加成
   const risk = data.phase_risk || {};
-  const riskIds = { base: 'Base', breakout: 'Breakout', trend: 'Trend', extended: 'Extended' };
+  const riskIds = {
+    base: 'Base',
+    breakout: 'Breakout',
+    trend: 'Trend',
+    extended: 'Extended',
+    reversal: 'Reversal',
+  };
+  const riskDefaults = {
+    Base: [1.5, 2.5],
+    Breakout: [1.5, 2.5],
+    Trend: [2.0, 4.0],
+    Extended: [2.0, 4.0],
+    Reversal: [2.0, 3.0],
+  };
   Object.entries(riskIds).forEach(([phase, suffix]) => {
     const item = risk[phase] || {};
-    el(`risk${suffix}Sl`).value = item.sl_atr ?? 1.5;
-    el(`risk${suffix}Tp`).value = item.tp_atr ?? 2.5;
+    const [sl, tp] = riskDefaults[suffix];
+    el(`risk${suffix}Sl`).value = item.sl_atr ?? sl;
+    el(`risk${suffix}Tp`).value = item.tp_atr ?? tp;
     el(`risk${suffix}Bonus`).value = item.score_bonus ?? 0;
   });
 
@@ -1653,12 +1669,15 @@ function collectSettings() {
       breakout_volume_ratio: numValue('setBreakoutVolume'),
       extended_atr: numValue('setExtendedAtr'),
       extended_rsi: numValue('setExtendedRsi'),
+      range_window: numValue('setRangeWindow'),
+      reversal_range_pos: numValue('setReversalPos'),
     },
     phase_risk: {
       base: riskEntry('Base'),
       breakout: riskEntry('Breakout'),
       trend: riskEntry('Trend'),
       extended: riskEntry('Extended'),
+      reversal: riskEntry('Reversal'),
     },
     alerts: {
       enabled: el('setAlertsEnabled').checked,

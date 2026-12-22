@@ -106,7 +106,7 @@
               <th data-key="asset_class">市场</th>
               <th data-key="direction">方向</th>
               <th class="num" data-key="score" title="分数 = 该方向的共振强度（入场配合度），不是趋势可信度">分数</th>
-              <th data-key="phase" title="箱体整理/突破初期 = 波段起点附近；趋势中段 = 已走一段；趋势末段 = 延伸风险">阶段</th>
+              <th data-key="phase" title="箱体整理/突破初期 = 波段起点附近；趋势中段 = 已走一段；趋势末段 = 延伸风险；潜在反转 = 已跌到区间下沿">阶段</th>
               <th data-key="regime" title="状态 = 行情性质（ADX/ATR 分位/均线斜率判定），与阶段一起看">状态</th>
               <th class="num" data-key="price">价格</th>
               <th class="num" data-key="stop_loss">止损</th>
@@ -357,6 +357,8 @@
           <label>突破量能倍数 <input id="setBreakoutVolume" type="number" min="0" max="5" step="0.1" title="突破那根的量 / 前 N 根均量；0 表示不看量能" /></label>
           <label>延伸 ATR 倍数 <input id="setExtendedAtr" type="number" min="1" max="30" step="0.5" /></label>
           <label>RSI 极值 <input id="setExtendedRsi" type="number" min="50" max="95" step="1" /></label>
+          <label title="现价在近 N 根最高/最低之间的位置：0=贴近前低，1=贴近前高">区间窗口(根) <input id="setRangeWindow" type="number" min="20" max="400" step="10" /></label>
+          <label title="跌到区间下沿该比例以内、且均线仍是空头 → 判「潜在反转」，不再当趋势中段追空">反转位置阈值 <input id="setReversalPos" type="number" min="0.05" max="0.5" step="0.05" /></label>
         </div>
       </fieldset>
 
@@ -383,6 +385,11 @@
             <input id="riskExtendedSl" type="number" min="0.3" max="20" step="0.1" />
             <input id="riskExtendedTp" type="number" min="0.3" max="30" step="0.1" />
             <input id="riskExtendedBonus" type="number" min="0" max="40" step="1" />
+          </div>
+          <div class="risk-row"><span>潜在反转</span>
+            <input id="riskReversalSl" type="number" min="0.3" max="20" step="0.1" />
+            <input id="riskReversalTp" type="number" min="0.3" max="30" step="0.1" />
+            <input id="riskReversalBonus" type="number" min="0" max="40" step="1" />
           </div>
         </div>
       </fieldset>

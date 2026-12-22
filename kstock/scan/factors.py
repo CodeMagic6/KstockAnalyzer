@@ -145,6 +145,7 @@ class Features:
     dist_low52: float = 0.0  # 距 52 周最低价百分比（正数=高于最低）
     high20_break: float = 0.0  # 收盘创 20 根新高=1
     low20_break: float = 0.0  # 收盘破 20 根新低=1
+    range_pos: float = 0.5  # 近 N 根区间位置：0=下沿（贴近前低），1=上沿（贴近前高）
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -188,6 +189,13 @@ def compute_features(df: pd.DataFrame, params: dict[str, Any]) -> Features:
     low_52 = float(df["low"].tail(252).min())
     prev_high20 = float(df["high"].rolling(20, min_periods=20).max().shift(1).iloc[-1])
     prev_low20 = float(df["low"].rolling(20, min_periods=20).min().shift(1).iloc[-1])
+    # 近 N 根区间位置：0 = 区间下沿（贴近前低），1 = 上沿（贴近前高）
+    range_window = int(params.get("range_window", 120))
+    tail = df.tail(max(20, range_window))
+    range_high = float(tail["high"].max())
+    range_low = float(tail["low"].min())
+    span = range_high - range_low
+    range_pos = (close_last - range_low) / span if span > 0 else 0.5
 
     return Features(
         bars=len(df),
@@ -216,4 +224,5 @@ def compute_features(df: pd.DataFrame, params: dict[str, Any]) -> Features:
         dist_low52=(close_last - low_52) / close_last * 100.0 if close_last else 0.0,
         high20_break=1.0 if close_last >= prev_high20 else 0.0,
         low20_break=1.0 if close_last <= prev_low20 else 0.0,
+        range_pos=max(0.0, min(1.0, range_pos)),
     )

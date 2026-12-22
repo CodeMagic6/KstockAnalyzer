@@ -63,6 +63,7 @@ PHASE_LABEL = {
     "breakout": "突破初期",
     "trend": "趋势中段",
     "extended": "趋势末段",
+    "reversal": "潜在反转",
 }
 
 

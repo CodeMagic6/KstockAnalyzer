@@ -124,6 +124,29 @@ def test_extended_phase_penalizes_score(params: dict, weights: dict) -> None:
     assert any("趋势末段" in reason for reason in signal.reasons)
 
 
+def test_reversal_phase_penalizes_score(params: dict, weights: dict) -> None:
+    """潜在反转（跌到区间下沿）要重扣分，避免继续追空。"""
+    features = make_features()
+    plain = run(features, params, weights)
+    phase = PhaseResult(
+        phase="reversal", score=42.0, note="潜在反转：已跌到区间下沿", reasons=["区间位置 2%"]
+    )
+    signal = build_signal(
+        make_instrument(),
+        features,
+        classify(features, params),
+        params,
+        weights,
+        "1d",
+        phase=phase,
+    )
+
+    assert signal.phase_label == "潜在反转"
+    assert signal.score == pytest.approx(plain.score * 0.6, rel=1e-2)
+    assert signal.direction == Direction.NONE.value
+    assert any("潜在反转" in reason for reason in signal.reasons)
+
+
 def test_phase_risk_overrides_stops(params: dict, weights: dict) -> None:
     """趋势中段用更宽的 2.0/4.0 倍数（回测结论），而不是全局的 1.5/2.5。"""
     features = make_features()

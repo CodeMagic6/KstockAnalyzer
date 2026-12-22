@@ -394,6 +394,7 @@ thead th .arrow { color: var(--amber); font-size: 9px; margin-left: 3px; }
 .tag.phase-breakout { background: rgba(38, 166, 154, .14); color: #34bda9; border-color: rgba(38, 166, 154, .42); }
 .tag.phase-trend { background: rgba(232, 179, 74, .13); color: var(--amber); border-color: rgba(232, 179, 74, .38); }
 .tag.phase-extended { background: rgba(239, 83, 80, .13); color: #f0736f; border-color: rgba(239, 83, 80, .4); }
+.tag.phase-reversal { background: rgba(171, 130, 255, .14); color: #b99cff; border-color: rgba(171, 130, 255, .42); }
 .tag.phase-none { background: rgba(138, 143, 152, .1); color: var(--muted); border-color: rgba(138, 143, 152, .28); }
 
 /* ---------- 主体 ---------- */

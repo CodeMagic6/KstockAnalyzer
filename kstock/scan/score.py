@@ -138,7 +138,12 @@ def build_signal(
     if phase is not None:
         reasons.append(f"波段阶段：{phase.label}（阶段分 {phase.score:.0f}）")
         reasons.extend(f"阶段依据: {item}" for item in phase.reasons)
-        if direction != Direction.NONE.value and phase.phase == "extended":
+        if phase.phase == "reversal":
+            # 已跌到区间下沿：继续追空的期望为负（实测该位置后续 20 根平均反弹 +2.45%），
+            # 共振分按 6 折处理，通常会被门槛直接降到「观察」
+            score *= 0.6
+            reasons.append(f"潜在反转扣分 40%：{phase.note}")
+        elif direction != Direction.NONE.value and phase.phase == "extended":
             score *= 0.85
             reasons.append(f"趋势末段扣分 15%：{phase.note}")
         elif direction != Direction.NONE.value:
@@ -158,6 +163,15 @@ def build_signal(
             )
         else:
             reasons.append(f"分数 {score:.1f} 低于门槛 {threshold:.0f}，降级为观察")
+        direction = Direction.NONE.value
+
+    if (
+        phase is not None
+        and phase.phase == "reversal"
+        and direction != Direction.NONE.value
+    ):
+        # 即使分数仍过门槛也不给方向：本系统只有顺势入场，底部不追空、也不提前猜底
+        reasons.append("潜在反转阶段只观察：不追空，也不提前猜底，等放量止跌或收复 EMA20")
         direction = Direction.NONE.value
 
     if (
@@ -231,4 +245,5 @@ def build_signal(
         dist_low52=features.dist_low52,
         high20_break=features.high20_break,
         low20_break=features.low20_break,
+        range_pos=features.range_pos,
     )

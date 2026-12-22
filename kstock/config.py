@@ -39,6 +39,8 @@ DEFAULTS: dict[str, Any] = {
         "breakout_volume_ratio": 1.2,  # 独立突破要求的量能倍数（突破根量 / 前 N 根均量），0 = 不看量
         "extended_atr": 6.0,  # 偏离 EMA50 超过 N 倍 ATR 视为延伸
         "extended_rsi": 78.0,  # RSI 极值阈值（多空对称）
+        "range_window": 120,  # 区间位置回看窗口（根）：现价在近 N 根高低点之间的位置
+        "reversal_range_pos": 0.2,  # 跌到区间下沿该比例内（0.2 = 下 20%）视为潜在反转
         # 按波段阶段覆盖风控倍数（回测结论：趋势段放宽止损后期望明显变好；
         # 突破初期放宽反而更差，所以保持原倍数不加成）
         "phase_risk": {
@@ -46,6 +48,7 @@ DEFAULTS: dict[str, Any] = {
             "breakout": {"sl_atr": 1.5, "tp_atr": 2.5, "score_bonus": 0.0},
             "trend": {"sl_atr": 2.0, "tp_atr": 4.0, "score_bonus": 0.0},
             "extended": {"sl_atr": 2.0, "tp_atr": 4.0, "score_bonus": 0.0},
+            "reversal": {"sl_atr": 2.0, "tp_atr": 3.0, "score_bonus": 0.0},
         },
     },
     "timeframe_profiles": {
@@ -149,6 +152,7 @@ def _normalize_scan_params(params: dict[str, Any]) -> dict[str, Any]:
         "volume_window",
         "base_window",
         "breakout_recent",
+        "range_window",
         "max_workers",
     ]
     for key in int_keys:
@@ -165,6 +169,7 @@ def _normalize_scan_params(params: dict[str, Any]) -> dict[str, Any]:
         "breakout_volume_ratio",
         "extended_atr",
         "extended_rsi",
+        "reversal_range_pos",
     ):
         out[key] = float(out[key])
     return out
@@ -218,6 +223,8 @@ SETTINGS_SPEC: dict[str, dict[str, Any]] = {
         "breakout_volume_ratio": float,
         "extended_atr": float,
         "extended_rsi": float,
+        "range_window": int,
+        "reversal_range_pos": float,
     },
     "alerts": {
         "enabled": bool,
@@ -250,7 +257,7 @@ EMAIL_SPEC: dict[str, Any] = {
 # 按阶段风控：每个阶段三个数（止损/止盈 ATR 倍数 + 分数加成）
 PHASE_RISK_SPEC: dict[str, dict[str, Any]] = {
     phase: {"sl_atr": float, "tp_atr": float, "score_bonus": float}
-    for phase in ("base", "breakout", "trend", "extended")
+    for phase in ("base", "breakout", "trend", "extended", "reversal")
 }
 
 UNIVERSE_MARKETS: tuple[str, ...] = ("us", "futures", "forex", "crypto")

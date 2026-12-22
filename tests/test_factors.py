@@ -60,6 +60,33 @@ def test_compute_features_uptrend(uptrend_df: pd.DataFrame, params: dict) -> Non
     assert features.donchian_upper > features.donchian_lower
 
 
+def _range_frame(closes: np.ndarray) -> pd.DataFrame:
+    index = pd.date_range("2023-01-02", periods=len(closes), freq="D")
+    close = pd.Series(np.asarray(closes, dtype="float64"), index=index)
+    return pd.DataFrame(
+        {
+            "open": close.shift(1).fillna(close.iloc[0]),
+            "high": close * 1.001,
+            "low": close * 0.999,
+            "close": close,
+            "volume": pd.Series(1_000_000.0, index=index),
+        }
+    )
+
+
+def test_range_pos_at_range_bottom_and_top(params: dict) -> None:
+    """range_pos 衡量现价在近 N 根高低区间中的位置：贴前低≈0，贴前高≈1。"""
+    window_params = {**params, "range_window": 60}
+    ladder = np.linspace(80.0, 120.0, 60)
+    flat = np.full(145, 100.0)
+
+    bottom = _range_frame(np.concatenate([flat, ladder[:-1], [80.5]]))
+    top = _range_frame(np.concatenate([flat, ladder[:-1], [119.5]]))
+
+    assert compute_features(bottom, window_params).range_pos < 0.05
+    assert compute_features(top, window_params).range_pos > 0.95
+
+
 def test_compute_features_insufficient_data(params: dict) -> None:
     short_df = pd.DataFrame(
         {

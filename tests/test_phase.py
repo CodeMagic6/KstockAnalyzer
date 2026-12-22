@@ -111,7 +111,8 @@ def test_low_volatility_downtrend_is_not_base(uptrend_df: pd.DataFrame, params: 
 
     result = classify_phase(df, compute_features(df, params), params)
     assert result.phase != "base"
-    assert result.phase in {"trend", "extended"}
+    # 一路跌到区间下沿，按新口径算潜在反转（不再当趋势中段追空）
+    assert result.phase in {"trend", "extended", "reversal"}
 
 
 def test_phase_never_raises_on_short_history(params: dict) -> None:
@@ -135,3 +136,44 @@ def test_phase_never_raises_on_short_history(params: dict) -> None:
     )
     result = classify_phase(df, features, params)
     assert result.phase in {"base", "breakout", "trend", "extended"}
+
+
+def test_downtrend_at_range_low_is_reversal(params: dict) -> None:
+    """空头趋势但已跌到区间下沿：不该算趋势中段/末段，应判潜在反转。"""
+    rng = np.random.default_rng(5)
+    steps = np.full(320, -0.004) + rng.normal(0.0, 0.001, 320)
+    df = _frame(100.0 * np.cumprod(1.0 + steps))
+    features = compute_features(df, params)
+    assert features.range_pos <= params["reversal_range_pos"]
+
+    result = classify_phase(df, features, params)
+    assert result.phase == "reversal"
+    assert "潜在反转" in result.note
+    assert any("下沿" in reason for reason in result.reasons)
+
+
+def test_uptrend_at_range_low_is_downgraded(params: dict) -> None:
+    """均线仍多头但价格贴区间下沿：阶段分压低到趋势段下限，提示趋势可能失效。"""
+    df = _frame(np.linspace(100.0, 110.0, 30))
+    features = Features(
+        bars=30,
+        close=100.2,
+        ema_fast=105.0,
+        ema_slow=104.0,
+        ema_trend=101.0,
+        rsi=45.0,
+        atr=1.0,
+        atr_pct=0.01,
+        atr_percentile=0.5,
+        adx=22.0,
+        macd_hist=-0.1,
+        donchian_upper=110.0,
+        donchian_lower=100.0,
+        volume_ratio=1.0,
+        slope=0.0005,
+        range_pos=0.05,
+    )
+    result = classify_phase(df, features, params)
+    assert result.phase == "trend"
+    assert result.score < 40
+    assert "下沿" in result.note

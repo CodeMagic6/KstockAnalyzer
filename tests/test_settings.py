@@ -110,6 +110,9 @@ def test_phase_risk_roundtrip(local_path) -> None:
     view = settings_view(merged)["phase_risk"]
     assert view["trend"]["sl_atr"] == 2.5
     assert view["extended"]["tp_atr"] == DEFAULTS["scan"]["phase_risk"]["extended"]["tp_atr"]
+    # 潜在反转阶段有独立风控，且默认止损比全局更宽
+    assert view["reversal"]["sl_atr"] == DEFAULTS["scan"]["phase_risk"]["reversal"]["sl_atr"]
+    assert view["reversal"]["tp_atr"] == 3.0
 
 
 def test_auto_push_flag_roundtrip(local_path) -> None:

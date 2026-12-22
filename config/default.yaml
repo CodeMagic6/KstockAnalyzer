@@ -28,6 +28,11 @@ scan:
   breakout_volume_ratio: 1.2  # 独立突破要求的量能倍数（突破根量 / 前 N 根均量），0 = 不看量
   extended_atr: 6             # 偏离 EMA50 超过 N 倍 ATR 视为趋势末段
   extended_rsi: 78            # RSI 极值（多空对称，如 ≥78 或 ≤22）
+  range_window: 120           # 区间位置回看窗口（根）：现价在近 N 根最高/最低之间的位置
+  # 跌到区间下沿该比例以内（0.2 = 下 20%）且均线仍是空头 → 判「潜在反转」，不再当趋势中段追空
+  # 回测结论（美股 36 标的 · 日线 · 2 万样本）：下跌趋势里 0~20% 段后续 20 根平均 +2.45%、胜率 55.7%，
+  # 而 50~67% 段只有 +0.78%，所以极端区取 20%（不是 33% / 50%）
+  reversal_range_pos: 0.2
 
   # 按波段阶段覆盖风控倍数：sl_atr/tp_atr 是止损/止盈的 ATR 倍数，score_bonus 给阶段加分门槛
   # 回测结论（美股 36 标的 · 日线 · 300 根）：趋势中段把止损从 1.5 放宽到 2.0、止盈 2.5→4.0，
@@ -38,6 +43,8 @@ scan:
     breakout: {sl_atr: 1.5, tp_atr: 2.5, score_bonus: 0}
     trend:    {sl_atr: 2.0, tp_atr: 4.0, score_bonus: 0}
     extended: {sl_atr: 2.0, tp_atr: 4.0, score_bonus: 0}
+    # 潜在反转：等止跌再进，止损放宽一点、目标不追太远
+    reversal: {sl_atr: 2.0, tp_atr: 3.0, score_bonus: 0}
 
 # 周期档案：年线一根柱子=一年，历史样本太少，改用更短的均线窗口
 timeframe_profiles:

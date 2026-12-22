@@ -23,6 +23,7 @@ PHASE_LABELS: dict[str, str] = {
     "breakout": "突破初期",
     "trend": "趋势中段",
     "extended": "趋势末段",
+    "reversal": "潜在反转",
     "none": "无结构",
 }
 
@@ -141,6 +142,22 @@ def classify_phase(df: pd.DataFrame, features: Features, params: dict[str, Any])
                     note = "下破前低：空头波段起点，可等反抽不过再进，止损放突破位上方"
                 return PhaseResult(phase="breakout", score=score, note=note, reasons=reasons)
 
+    # 2.5) 下跌趋势但已跌到区间下沿：动能基本耗尽，更容易反弹（实测后续 20 根平均 +2.45%、胜率 55.7%）
+    range_pos = float(getattr(features, "range_pos", 0.5))
+    reversal_pos = float(params.get("reversal_range_pos", 0.2))
+    range_window = int(params.get("range_window", 120))
+    if features.ema_fast < features.ema_slow and range_pos <= reversal_pos:
+        return PhaseResult(
+            phase="reversal",
+            score=42.0,
+            note="潜在反转：已跌到区间下沿，别追空，等放量止跌或收复 EMA20 再评估",
+            reasons=[
+                f"均线仍是空头，但价格落在近 {range_window} 根区间的下沿（位置 {range_pos:.0%}，"
+                f"阈值 {reversal_pos:.0%}）",
+                "该位置历史上更容易出现反弹，继续追空的风险明显偏高",
+            ],
+        )
+
     # 3) 趋势已走一段：用「离 EMA200 的 ATR 倍数 + RSI 极值」判断是否到末段
     rsi_hot = features.rsi >= rsi_extreme or features.rsi <= 100.0 - rsi_extreme
     stretched = abs(extension) >= extended_atr
@@ -158,6 +175,17 @@ def classify_phase(df: pd.DataFrame, features: Features, params: dict[str, Any])
             score=25.0,
             note="趋势末段：价格已远离均线，追单风险大，等回踩 EMA20/50 再评估",
             reasons=reasons,
+        )
+
+    if features.ema_fast > features.ema_slow and range_pos <= reversal_pos:
+        return PhaseResult(
+            phase="trend",
+            score=35.0,
+            note="趋势已回落至区间下沿，趋势可能失效，等重新站上 EMA20 再评估",
+            reasons=[
+                f"均线仍多头，但价格已跌到近 {range_window} 根区间下沿（位置 {range_pos:.0%}）",
+                "该位置后续表现历史上偏弱，不宜按「趋势中段」对待",
+            ],
         )
 
     return PhaseResult(
