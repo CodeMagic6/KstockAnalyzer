@@ -1615,9 +1615,10 @@ function fillSettings(data) {
   el('setUniForex').value = (universe.forex || []).join('\n');
   el('setUniCrypto').value = (universe.crypto || []).join('\n');
 
+  const savedAt = data.saved_at ? data.saved_at.replace('T', ' ') : '（还没有保存过）';
   el('settingsStatus').innerHTML =
-    `保存位置 <b>${data.config_path}</b><br>` +
-    '改完点「保存设置」<b>立即生效</b>，不用重启服务（行情缓存会一起清空）。';
+    `保存位置 <b>${data.config_path}</b>　上次保存 <b>${savedAt}</b><br>` +
+    '改完点「保存设置」<b>立即生效</b>，不用重启服务（行情缓存会一起清空）；每次保存会留一份 .bak 备份。';
 }
 
 function collectSettings() {

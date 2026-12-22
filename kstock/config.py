@@ -354,8 +354,20 @@ def settings_view(config: dict[str, Any]) -> dict[str, Any]:
         "llm": llm_view,
         "universe": universe,
         "config_path": str(USER_CONFIG_PATH),
+        "saved_at": _saved_at(),
         "restart_required": False,
     }
+
+
+def _saved_at() -> str:
+    """local.yaml 最后修改时间，用来确认设置到底有没有落盘。"""
+    try:
+        stamp = USER_CONFIG_PATH.stat().st_mtime
+    except OSError:
+        return ""
+    from datetime import datetime
+
+    return datetime.fromtimestamp(stamp).astimezone().isoformat(timespec="seconds")
 
 
 def save_settings(payload: dict[str, Any]) -> Path:
@@ -453,6 +465,12 @@ def save_settings(payload: dict[str, Any]) -> Path:
     if USER_CONFIG_PATH.exists():
         with open(USER_CONFIG_PATH, "r", encoding="utf-8") as fh:
             existing_local = yaml.safe_load(fh) or {}
+        # 每次保存前留一份上一版，误覆盖/误清空时可以直接回滚
+        backup = USER_CONFIG_PATH.with_suffix(".yaml.bak")
+        try:
+            backup.write_bytes(USER_CONFIG_PATH.read_bytes())
+        except OSError:
+            pass
     merged = _deep_merge(existing_local, clean)
     USER_CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
     with open(USER_CONFIG_PATH, "w", encoding="utf-8") as fh:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+import yaml
 
 from kstock import config as config_module
 from kstock.config import DEFAULTS, load_config, save_settings, settings_view
@@ -120,6 +121,16 @@ def test_auto_push_flag_roundtrip(local_path) -> None:
     assert merged["alerts"]["auto_push"] is False
     view = settings_view(merged)["alerts"]
     assert view["enabled"] is True and view["auto_push"] is False
+
+
+def test_save_keeps_previous_version_as_backup(local_path) -> None:
+    """保存前留一份 .bak，误覆盖时能回滚。"""
+    save_settings({"scan": {"min_score": 66.0}})
+    save_settings({"scan": {"min_score": 72.0}})
+    backup = local_path.with_suffix(".yaml.bak")
+    assert backup.exists()
+    restored = yaml.safe_load(backup.read_text(encoding="utf-8"))
+    assert restored["scan"]["min_score"] == 66.0
 
 
 def test_unknown_keys_ignored(local_path) -> None:
