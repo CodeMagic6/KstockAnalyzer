@@ -403,6 +403,12 @@
           <label>推送门槛 <input id="setAlertsMinScore" type="number" min="0" max="100" step="1" /></label>
           <label>去重(小时) <input id="setAlertsDedupe" type="number" min="1" max="168" step="1" /></label>
           <label>单封上限 <input id="setAlertsMax" type="number" min="1" max="100" step="1" /></label>
+          <label class="check" title="勾选它，或不勾任何阶段 = 推送全部阶段"><input id="alertPhaseAll" type="checkbox" /> 全部阶段</label>
+          <label class="check"><input id="alertPhaseBase" type="checkbox" /> 箱体整理</label>
+          <label class="check"><input id="alertPhaseBreakout" type="checkbox" /> 突破初期</label>
+          <label class="check"><input id="alertPhaseTrend" type="checkbox" /> 趋势中段</label>
+          <label class="check"><input id="alertPhaseExtended" type="checkbox" /> 趋势末段</label>
+          <label class="check"><input id="alertPhaseReversal" type="checkbox" /> 潜在反转</label>
           <label class="check"><input id="setEmailEnabled" type="checkbox" /> 启用邮件</label>
           <label>SMTP 主机 <input id="setSmtpHost" type="text" placeholder="smtp.qq.com" /></label>
           <label>端口 <input id="setSmtpPort" type="number" min="1" max="65535" step="1" /></label>

@@ -117,12 +117,16 @@ class Notifier:
         min_score: float = 70.0,
         dedupe_hours: float = 12.0,
         max_per_message: int = 20,
+        phases: Iterable[str] | None = None,
         state_path: str | Path = DEFAULT_STATE,
     ) -> None:
         self.channels = list(channels or [])
         self.min_score = float(min_score)
         self.dedupe_hours = float(dedupe_hours)
         self.max_per_message = max(1, int(max_per_message))
+        # 只推这些阶段；空列表或含 "all" = 不过滤
+        picked = {str(item).strip() for item in (phases or []) if str(item).strip()}
+        self.phases = set() if not picked or "all" in picked else picked
         self.state_path = Path(state_path)
 
     @property
@@ -135,6 +139,7 @@ class Notifier:
             "min_score": self.min_score,
             "dedupe_hours": self.dedupe_hours,
             "max_per_message": self.max_per_message,
+            "phases": sorted(self.phases),
             "channels": [
                 {"name": channel.name, **channel.describe()}  # type: ignore[attr-defined]
                 for channel in self.channels
@@ -148,6 +153,8 @@ class Notifier:
         fresh: list[dict[str, Any]] = []
         for signal in signals:
             if signal.get("direction") not in ("long", "short"):
+                continue
+            if self.phases and str(signal.get("phase") or "none") not in self.phases:
                 continue
             try:
                 score = float(signal.get("score") or 0.0)
@@ -185,7 +192,7 @@ class Notifier:
                 "throttled": 0,
                 "channels": [],
                 "errors": [],
-                "message": f"没有需要推送的新信号（{deduped} 条分数不达标或已在 {self.dedupe_hours:g} 小时去重窗口内）",
+                "message": f"没有需要推送的新信号（{deduped} 条分数/阶段不达标或已在 {self.dedupe_hours:g} 小时去重窗口内）",
             }
 
         limited = fresh[: self.max_per_message]
@@ -226,6 +233,7 @@ class Notifier:
                 "这是一封测试邮件，收到说明 KStock 的邮件告警配置可用。\n\n"
                 f"发送时间：{now:%Y-%m-%d %H:%M:%S %z}\n"
                 f"分数门槛：{self.min_score:g}　去重窗口：{self.dedupe_hours:g} 小时\n"
+                f"推送阶段：{'全部' if not self.phases else '、'.join(sorted(self.phases))}\n"
             ),
         )
         sent_ok, errors = self._dispatch(message)
@@ -309,6 +317,7 @@ def build_notifier(config: dict[str, Any], state_path: str | Path = DEFAULT_STAT
         min_score=float(alerts.get("min_score", 70.0)),
         dedupe_hours=float(alerts.get("dedupe_hours", 12.0)),
         max_per_message=int(alerts.get("max_per_message", 20)),
+        phases=list(alerts.get("phases") or []),
         state_path=state_path,
     )
 

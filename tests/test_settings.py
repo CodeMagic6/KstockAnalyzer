@@ -126,6 +126,18 @@ def test_auto_push_flag_roundtrip(local_path) -> None:
     assert view["enabled"] is True and view["auto_push"] is False
 
 
+def test_alert_phase_filter_roundtrip(local_path) -> None:
+    """告警只推选中阶段；留空表示全部。"""
+    save_settings({"alerts": {"phases": ["reversal", "base"]}})
+    merged = load_config()
+    assert merged["alerts"]["phases"] == ["reversal", "base"]
+    assert settings_view(merged)["alerts"]["phases"] == ["reversal", "base"]
+
+    # 传空列表 = 取消过滤，回到全部
+    save_settings({"alerts": {"phases": []}})
+    assert load_config()["alerts"]["phases"] == []
+
+
 def test_save_keeps_previous_version_as_backup(local_path) -> None:
     """保存前留一份 .bak，误覆盖时能回滚。"""
     save_settings({"scan": {"min_score": 66.0}})

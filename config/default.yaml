@@ -76,6 +76,9 @@ alerts:
   min_score: 70           # 只推分数 ≥ 该值的信号
   dedupe_hours: 12        # 同一标的+周期+方向+阶段在该窗口内只推一次
   max_per_message: 20     # 单封邮件最多列多少条
+  # 只推这些阶段：base(箱体整理) / breakout(突破初期) / trend(趋势中段) /
+  # extended(趋势末段) / reversal(潜在反转)；留空 = 全部
+  phases: []
   email:
     enabled: false
     smtp_host: ""         # 如 smtp.qq.com / smtp.163.com / smtp.gmail.com

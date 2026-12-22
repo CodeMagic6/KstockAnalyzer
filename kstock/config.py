@@ -78,6 +78,8 @@ DEFAULTS: dict[str, Any] = {
         "min_score": 70.0,
         "dedupe_hours": 12.0,
         "max_per_message": 20,
+        # 只推这些阶段：base/breakout/trend/extended/reversal；空列表 = 全部
+        "phases": [],
         "email": {
             "enabled": False,
             "smtp_host": "",
@@ -235,6 +237,7 @@ SETTINGS_SPEC: dict[str, dict[str, Any]] = {
         "min_score": float,
         "dedupe_hours": float,
         "max_per_message": int,
+        "phases": list,
     },
     "llm": {
         "enabled": bool,

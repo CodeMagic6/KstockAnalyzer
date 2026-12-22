@@ -1206,6 +1206,31 @@ function renderTrackStats(data, horizon, group) {
 
 /* ------------------------------ 邮件告警 ------------------------------ */
 
+const ALERT_PHASES = { base: 'Base', breakout: 'Breakout', trend: 'Trend', extended: 'Extended', reversal: 'Reversal' };
+const ALERT_PHASE_NAMES = { base: '箱体整理', breakout: '突破初期', trend: '趋势中段', extended: '趋势末段', reversal: '潜在反转' };
+
+function collectAlertPhases() {
+  // 勾「全部阶段」或一个都不勾 = 空数组（后端按全部处理）
+  if (el('alertPhaseAll').checked) return [];
+  return Object.entries(ALERT_PHASES)
+    .filter(([, suffix]) => el(`alertPhase${suffix}`).checked)
+    .map(([phase]) => phase);
+}
+
+function bindAlertPhasePicks() {
+  el('alertPhaseAll').addEventListener('change', () => {
+    if (!el('alertPhaseAll').checked) return;
+    Object.values(ALERT_PHASES).forEach((suffix) => {
+      el(`alertPhase${suffix}`).checked = false;
+    });
+  });
+  Object.values(ALERT_PHASES).forEach((suffix) => {
+    el(`alertPhase${suffix}`).addEventListener('change', () => {
+      if (el(`alertPhase${suffix}`).checked) el('alertPhaseAll').checked = false;
+    });
+  });
+}
+
 async function openAlerts() {
   const dialog = el('alertsDialog');
   el('alertsStatus').textContent = '加载中…';
@@ -1222,6 +1247,7 @@ function renderAlerts(info) {
   const rows = [
     `总开关 <b class="${info.enabled ? 'ok' : 'bad'}">${info.enabled ? '已启用' : '未启用'}</b>`,
     `分数门槛 <b>${Number(info.min_score).toFixed(0)}</b>　去重窗口 <b>${info.dedupe_hours}</b> 小时　单封上限 <b>${info.max_per_message}</b> 条`,
+    `推送阶段 <b>${(info.phases || []).length ? (info.phases || []).map((p) => ALERT_PHASE_NAMES[p] || p).join(' / ') : '全部'}</b>`,
   ];
   if (email) {
     rows.push(`SMTP <b>${email.host}:${email.port}</b>（${email.use_ssl ? 'SSL' : 'STARTTLS'}）`);
@@ -1606,6 +1632,11 @@ function fillSettings(data) {
   el('setAlertsMinScore').value = alerts.min_score ?? 70;
   el('setAlertsDedupe').value = alerts.dedupe_hours ?? 12;
   el('setAlertsMax').value = alerts.max_per_message ?? 20;
+  const pickedPhases = Array.isArray(alerts.phases) ? alerts.phases : [];
+  Object.entries(ALERT_PHASES).forEach(([phase, suffix]) => {
+    el(`alertPhase${suffix}`).checked = pickedPhases.includes(phase);
+  });
+  el('alertPhaseAll').checked = pickedPhases.length === 0;
 
   el('setEmailEnabled').checked = !!email.enabled;
   el('setSmtpHost').value = email.smtp_host || '';
@@ -1687,6 +1718,7 @@ function collectSettings() {
       min_score: numValue('setAlertsMinScore'),
       dedupe_hours: numValue('setAlertsDedupe'),
       max_per_message: numValue('setAlertsMax'),
+      phases: collectAlertPhases(),
       email,
     },
     llm: {
@@ -1874,6 +1906,7 @@ async function init() {
   el('btnCloseAlerts').addEventListener('click', () => el('alertsDialog').close());
   el('btnAlertTest').addEventListener('click', () => sendAlert('test'));
   el('btnAlertPush').addEventListener('click', () => sendAlert('push'));
+  bindAlertPhasePicks();
 
   // AI 复核
   el('btnReview').addEventListener('click', () => openReview(false));

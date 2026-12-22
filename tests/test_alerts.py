@@ -76,8 +76,35 @@ def make_notifier(tmp_path, channels=None, **kwargs) -> Notifier:
         min_score=kwargs.pop("min_score", 70.0),
         dedupe_hours=kwargs.pop("dedupe_hours", 12.0),
         max_per_message=kwargs.pop("max_per_message", 20),
+        phases=kwargs.pop("phases", None),
         state_path=tmp_path / "alert-state.json",
     )
+
+
+def test_phase_filter_only_keeps_selected(tmp_path) -> None:
+    """勾了阶段就只推这些阶段，邮件正文里不该出现别的阶段。"""
+    notifier = make_notifier(tmp_path, phases=["reversal"])
+    signals = [
+        make_signal("BOX", phase="base", phase_label="箱体整理"),
+        make_signal("REV", phase="reversal", phase_label="潜在反转"),
+        make_signal("MID", phase="trend", phase_label="趋势中段"),
+    ]
+    fresh = notifier.filter_signals(signals)
+    assert [row["symbol"] for row in fresh] == ["REV"]
+
+    result = notifier.push(signals)
+    assert result["sent"] == 1
+    body = notifier.channels[0].messages[0].body
+    assert "潜在反转" in body and "箱体整理" not in body
+
+
+def test_phase_filter_all_or_empty_means_everything(tmp_path) -> None:
+    """phases 为空或含 all = 不过滤阶段。"""
+    signals = [make_signal("A", phase="base"), make_signal("B", phase="reversal")]
+    for phases in ([], ["all"]):
+        notifier = make_notifier(tmp_path, phases=phases)
+        assert len(notifier.filter_signals(signals)) == 2
+        assert notifier.describe()["phases"] == []
 
 
 def test_filter_skips_low_score_and_no_direction(tmp_path) -> None:
