@@ -213,6 +213,8 @@ def features_at(
         dist_low52=(close - lo_52) / close * 100.0,
         high20_break=1.0 if close >= prev_high20 else 0.0,
         low20_break=1.0 if close <= prev_low20 else 0.0,
+        level_high20=prev_high20,
+        level_low20=prev_low20,
         range_pos=max(0.0, min(1.0, range_pos)),
         bias_fast=close / value(bundle.ema_fast) - 1.0 if value(bundle.ema_fast) else 0.0,
         bar_bull=bar_bull,

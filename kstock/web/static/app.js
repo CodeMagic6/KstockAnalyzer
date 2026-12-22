@@ -1625,6 +1625,8 @@ function fillSettings(data) {
   el('setInterval').value = scan.request_interval ?? 0.8;
   el('setSlAtr').value = scan.sl_atr ?? 1.5;
   el('setTpAtr').value = scan.tp_atr ?? 2.5;
+  el('setTpStructure').checked = scan.tp_structure !== false;
+  el('setTpStructureMinRr').value = scan.tp_structure_min_rr ?? 1.5;
   el('setBaseWindow').value = scan.base_window ?? 60;
   el('setBaseRange').value = scan.base_range_pct ?? 0.12;
   el('setBaseAtrMult').value = scan.base_atr_mult ?? 12;
@@ -1752,6 +1754,8 @@ function collectSettings() {
       dedupe_correlated: el('setDedupeCorrelated').checked,
       dedupe_corr_threshold: numValue('setDedupeThreshold'),
       dedupe_corr_window: numValue('setDedupeWindow'),
+      tp_structure: el('setTpStructure').checked,
+      tp_structure_min_rr: numValue('setTpStructureMinRr'),
     },
     phase_risk: {
       base: riskEntry('Base'),

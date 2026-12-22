@@ -109,6 +109,26 @@ def _phase_risk(params: dict[str, Any], phase: PhaseResult | None) -> dict[str, 
     return value if isinstance(value, dict) else {}
 
 
+def _nearest_structure(features: Features, direction: str, price: float) -> float | None:
+    """离现价最近的一道结构位：做空取前低（20 根低点 / 52 周低点），做多取前高。"""
+    levels: list[float] = []
+    if direction == Direction.SHORT.value:
+        candidates = (
+            float(getattr(features, "level_low20", 0.0)),
+            price * (1.0 - features.dist_low52 / 100.0) if features.dist_low52 > 0 else 0.0,
+        )
+        levels = [level for level in candidates if 0 < level < price]
+        return max(levels) if levels else None
+    if direction == Direction.LONG.value:
+        candidates = (
+            float(getattr(features, "level_high20", 0.0)),
+            price * (1.0 + features.dist_high52 / 100.0) if features.dist_high52 > 0 else 0.0,
+        )
+        levels = [level for level in candidates if level > price]
+        return min(levels) if levels else None
+    return None
+
+
 def build_signal(
     instrument: Instrument,
     features: Features,
@@ -263,6 +283,35 @@ def build_signal(
 
     reward = abs(take_profit - price)
     risk_reward = reward / risk if risk > 0 else 0.0
+
+    # 结构位止盈：ATR 目标与前低/前高取较近者。
+    # 做空时「前低」= 前 20 根低点与 52 周低点里离现价最近的那一道，做多反之。
+    # 门槛 tp_structure_min_rr > 0 时，若结构位近到盈亏比不够，就退回 ATR 目标并提示。
+    if bool(params.get("tp_structure", False)) and risk > 0:
+        level = _nearest_structure(features, direction, price)
+        beyond = (
+            level is not None
+            and (
+                (direction == Direction.SHORT.value and level > take_profit)
+                or (direction == Direction.LONG.value and level < take_profit)
+            )
+        )
+        if beyond and level is not None:
+            min_rr = float(params.get("tp_structure_min_rr", 0.0))
+            side = "前低" if direction == Direction.SHORT.value else "前高"
+            if min_rr <= 0 or abs(level - price) / risk >= min_rr:
+                take_profit = level
+                reward = abs(take_profit - price)
+                risk_reward = reward / risk
+                reasons.append(
+                    f"止盈取结构位：{side} {level:.4f} 比 ATR 目标更近，"
+                    f"改为在前{side[1]}附近止盈（盈亏比 {risk_reward:.2f}）"
+                )
+            else:
+                reasons.append(
+                    f"{side} {level:.4f} 离现价太近（按该位置止盈盈亏比不足 {min_rr:g}），"
+                    "仍用 ATR 目标，但这一段空间要打折看"
+                )
 
     # 止盈空间：目标价越过 52 周极值等于要求先破前低/前高，实际达成概率会打折
     if direction == Direction.SHORT.value and features.dist_low52 > 0:

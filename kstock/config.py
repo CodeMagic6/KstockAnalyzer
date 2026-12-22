@@ -53,6 +53,9 @@ DEFAULTS: dict[str, Any] = {
         "dedupe_correlated": True,
         "dedupe_corr_threshold": 0.8,  # 相关系数 ≥ 该值算同一簇
         "dedupe_corr_window": 60,  # 用最近多少根日收益算相关性
+        # 止盈按结构位：ATR 目标与前低/前高取较近者（避免目标压在前低下方/前高上方）
+        "tp_structure": True,
+        "tp_structure_min_rr": 1.5,  # 结构位近到盈亏比不足该值就退回 ATR 目标（0 = 不设门槛）
         # 按波段阶段覆盖风控倍数（回测结论：趋势段放宽止损后期望明显变好；
         # 突破初期放宽反而更差，所以保持原倍数不加成）
         "phase_risk": {
@@ -188,6 +191,7 @@ def _normalize_scan_params(params: dict[str, Any]) -> dict[str, Any]:
         "chase_bias_limit",
         "mtf_penalty",
         "dedupe_corr_threshold",
+        "tp_structure_min_rr",
     ):
         out[key] = float(out[key])
     return out
@@ -251,6 +255,8 @@ SETTINGS_SPEC: dict[str, dict[str, Any]] = {
         "dedupe_correlated": bool,
         "dedupe_corr_threshold": float,
         "dedupe_corr_window": int,
+        "tp_structure": bool,
+        "tp_structure_min_rr": float,
     },
     "alerts": {
         "enabled": bool,

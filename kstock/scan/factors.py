@@ -228,6 +228,8 @@ class Features:
     dist_low52: float = 0.0  # 距 52 周最低价百分比（正数=高于最低）
     high20_break: float = 0.0  # 收盘创 20 根新高=1
     low20_break: float = 0.0  # 收盘破 20 根新低=1
+    level_high20: float = 0.0  # 前 20 根最高价（不含当根），做多时的最近一道前高
+    level_low20: float = 0.0  # 前 20 根最低价（不含当根），做空时的最近一道前低
     range_pos: float = 0.5  # 近 N 根区间位置：0=下沿（贴近前低），1=上沿（贴近前高）
     # 摆动结构（仅做提示与筛选，不参与打分：实测不能提升期望，见 README「结构信号」）
     higher_low: float = 0.0  # 最近两个摆动低点抬高=1
@@ -369,6 +371,8 @@ def compute_features(
         dist_low52=(close_last - low_52) / close_last * 100.0 if close_last else 0.0,
         high20_break=1.0 if close_last >= prev_high20 else 0.0,
         low20_break=1.0 if close_last <= prev_low20 else 0.0,
+        level_high20=prev_high20,
+        level_low20=prev_low20,
         range_pos=max(0.0, min(1.0, range_pos)),
         bias_fast=close_last / values["ema_fast"] - 1.0 if values["ema_fast"] else 0.0,
         bar_bull=bar_bull,

@@ -273,6 +273,61 @@ def test_phase_risk_overrides_stops(params: dict, weights: dict) -> None:
     assert any("本阶段风控" in reason for reason in signal.reasons)
 
 
+def test_tp_structure_caps_below_previous_low(params: dict, weights: dict) -> None:
+    """做空：ATR 目标压到前低之下时，止盈改到前低（较近者），盈亏比随之重算。"""
+    features = make_features(
+        close=90.0,
+        ema_fast=92.0,
+        ema_slow=96.0,
+        ema_trend=102.0,
+        slope=-0.0009,
+        macd_hist=-0.4,
+        rsi=38.0,
+        donchian_upper=104.0,
+        donchian_lower=91.0,
+        level_low20=85.5,
+        dist_low52=8.0,
+    )
+    plain = run(features, {**params, "tp_structure": False}, weights)
+    assert plain.take_profit == pytest.approx(85.0)  # 2.5×ATR，落在这道前低之下
+
+    capped = run(features, {**params, "tp_structure": True, "tp_structure_min_rr": 1.5}, weights)
+    assert capped.take_profit == pytest.approx(85.5)
+    assert capped.risk_reward == pytest.approx(1.5, abs=1e-2)
+    assert any("止盈取结构位" in reason for reason in capped.reasons)
+
+
+def test_tp_structure_too_close_keeps_atr_target(params: dict, weights: dict) -> None:
+    """前低离现价太近（按它止盈盈亏比不够）时不做结构位止盈，只提示空间要打折。"""
+    features = make_features(
+        close=90.0,
+        ema_fast=92.0,
+        ema_slow=96.0,
+        ema_trend=102.0,
+        slope=-0.0009,
+        macd_hist=-0.4,
+        rsi=38.0,
+        donchian_upper=104.0,
+        donchian_lower=91.0,
+        level_low20=89.0,
+        dist_low52=8.0,
+    )
+    signal = run(features, {**params, "tp_structure": True, "tp_structure_min_rr": 1.5}, weights)
+    assert signal.take_profit == pytest.approx(85.0)
+    assert any("离现价太近" in reason for reason in signal.reasons)
+
+
+def test_tp_structure_caps_long_above_previous_high(params: dict, weights: dict) -> None:
+    """做多：ATR 目标越过前高时，止盈改到前高。"""
+    features = make_features(level_high20=114.5, dist_high52=30.0)
+    plain = run(features, {**params, "tp_structure": False}, weights)
+    assert plain.take_profit == pytest.approx(115.0)  # 110 + 2.5×2，越过前高 114.5
+
+    capped = run(features, {**params, "tp_structure": True, "tp_structure_min_rr": 1.5}, weights)
+    assert capped.take_profit == pytest.approx(114.5)  # 距现价正好 1.5 倍风险，仍接受
+    assert any("止盈取结构位" in reason for reason in capped.reasons)
+
+
 def test_phase_score_bonus_raises_threshold(params: dict, weights: dict) -> None:
     """阶段分数加成会把偏弱的信号拦下来，并在理由里写清加成。"""
     strict = {**params, "phase_risk": {"base": {"score_bonus": 45.0}}}
