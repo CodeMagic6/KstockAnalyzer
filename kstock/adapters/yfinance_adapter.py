@@ -20,11 +20,15 @@ class YFinanceAdapter:
             df = yahoo.fetch_chart(instrument.source_symbol, timeframe)
             return df.tail(limit)
         except DataUnavailable as first_error:
+            # 代码失效/周期不支持：再走一遍 yfinance 库也还是同样的结果，白等一轮
+            if first_error.kind in ("not_found", "unsupported"):
+                raise
             fallback = self._try_library(instrument, timeframe, limit)
             if fallback is not None:
                 return fallback
             raise DataUnavailable(
-                f"{instrument.symbol}: {first_error}（yfinance 兜底同样失败）"
+                f"{instrument.symbol}: {first_error}（yfinance 兜底同样失败）",
+                kind=first_error.kind,
             ) from None
 
     @staticmethod

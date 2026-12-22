@@ -124,11 +124,13 @@ def scan_market(
     workers = max(1, min(int(params.get("max_workers", 4)), total or 1))
 
     signals_by_index: dict[int, Signal] = {}
-    errors_by_index: dict[int, str] = {}
+    errors_by_index: dict[int, dict[str, str]] = {}
     stats_by_symbol: dict[str, SymbolStats] = {}
     done = 0
 
-    def run_one(index: int, instrument: Instrument) -> tuple[int, Signal | None, str | None]:
+    def run_one(
+        index: int, instrument: Instrument
+    ) -> tuple[int, Signal | None, dict[str, str] | None]:
         if index and interval > 0:
             # 错峰启动：把请求摊开在若干个 interval 上，避免同一瞬间打满行情源
             time.sleep(interval * (index % workers))
@@ -137,11 +139,13 @@ def scan_market(
             stats_by_symbol[instrument.symbol] = stats
             return index, signal, None
         except DataUnavailable as exc:
-            return index, None, str(exc)
+            return index, None, {"error": str(exc), "kind": exc.kind}
         except Exception as exc:  # 兜底：任何单标的异常都不能中断全市场扫描
-            return index, None, f"未预期错误: {exc}"
+            return index, None, {"error": f"未预期错误: {exc}", "kind": "unknown"}
 
-    def record(index: int, signal: Signal | None, error: str | None, completed: int) -> None:
+    def record(
+        index: int, signal: Signal | None, error: dict[str, str] | None, completed: int
+    ) -> None:
         if signal is not None and not keep_signal(signal, params):
             # 被 K 线条件筛掉的潜在反转：不进结果，也不占进度表的一行
             signal = None
@@ -180,7 +184,7 @@ def scan_market(
 
     report.signals = signals
     report.errors = [
-        {"symbol": instruments[i].symbol, "error": errors_by_index[i]}
+        {"symbol": instruments[i].symbol, **errors_by_index[i]}
         for i in sorted(errors_by_index)
     ]
     return report

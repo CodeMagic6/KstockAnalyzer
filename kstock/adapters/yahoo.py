@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+import random
 import time
 import urllib.error
 import urllib.parse
@@ -18,6 +19,8 @@ from ..core.models import DataUnavailable, normalize_ohlcv
 
 _BASE_URL = "https://query1.finance.yahoo.com/v8/finance/chart/"
 _HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+MAX_BACKOFF_SECONDS = 20.0
+MAX_RETRY_AFTER_SECONDS = 30.0
 
 # 请求周期 -> (Yahoo range, Yahoo interval)
 _MAPPING: dict[str, tuple[str, str]] = {
@@ -39,13 +42,20 @@ def supports(timeframe: str) -> bool:
 def fetch_chart(
     symbol: str,
     timeframe: str,
-    retries: int = 3,
+    retries: int = 4,
     backoff_seconds: float = 1.5,
     timeout: int = 20,
 ) -> pd.DataFrame:
-    """按周期拉取日线/小时线，失败自动重试并退避。"""
+    """按周期拉取行情；限流/5xx/网络抖动按指数退避重试，其它错误直接抛。
+
+    错误都带 kind（见 DataUnavailable）：只有 rate_limit / upstream / network 会重试，
+    代码失效（not_found）或解析不了（parse）重试也没用，直接抛给上层记进 errors。
+    限流时优先按响应的 Retry-After 等待，避免越重试越被封。
+    """
     if timeframe not in _MAPPING:
-        raise DataUnavailable(f"Yahoo 不支持周期 {timeframe}，可选: {sorted(_MAPPING)}")
+        raise DataUnavailable(
+            f"Yahoo 不支持周期 {timeframe}，可选: {sorted(_MAPPING)}", kind="unsupported"
+        )
 
     range_, interval = _MAPPING[timeframe]
     url = (
@@ -53,41 +63,72 @@ def fetch_chart(
         f"?range={range_}&interval={interval}&includePrePost=false"
     )
 
-    last_error: Exception | None = None
     for attempt in range(retries):
+        delay = min(MAX_BACKOFF_SECONDS, backoff_seconds * (2**attempt))
         try:
             request = urllib.request.Request(url, headers=_HEADERS)
             with urllib.request.urlopen(request, timeout=timeout) as response:
                 payload = json.loads(response.read().decode("utf-8"))
             return _parse_payload(payload, symbol, timeframe)
+        except DataUnavailable:
+            raise  # 解析层的失败（无数据、格式不对）重试没有意义
         except urllib.error.HTTPError as exc:
-            last_error = exc
-            # 429/5xx 属于临时失败，值得重试
-            if exc.code not in (429, 500, 502, 503) or attempt == retries - 1:
-                break
-        except Exception as exc:  # 网络抖动、解析失败
-            last_error = exc
+            error = _http_error(exc, symbol)
+            if not error.retryable or attempt == retries - 1:
+                raise error from None
+            delay = _retry_after(exc, delay)
+        except Exception as exc:  # 超时、连接被拒、DNS、半截 JSON
+            error = DataUnavailable(f"{symbol} 拉取异常: {exc}", kind="network")
             if attempt == retries - 1:
-                break
-        time.sleep(backoff_seconds * (attempt + 1))
+                raise error from None
+        # 加一点随机抖动，避免并发线程整齐地同时重试
+        time.sleep(delay + random.uniform(0.0, 0.4))
 
-    raise DataUnavailable(f"{symbol} 拉取失败: {last_error}")
+    raise DataUnavailable(f"{symbol} 拉取失败（重试 {retries} 次）", kind="network")
+
+
+def _http_error(exc: urllib.error.HTTPError, symbol: str) -> DataUnavailable:
+    """按状态码分类：429/403 限流、5xx 上游故障、400/404 代码失效、其余当网络问题。"""
+    code = int(exc.code)
+    if code in (429, 403):
+        kind = "rate_limit"
+    elif code in (400, 404, 401):
+        kind = "not_found"
+    elif 500 <= code < 600:
+        kind = "upstream"
+    else:
+        kind = "network"
+    return DataUnavailable(f"{symbol} HTTP {code}: {exc.reason}", kind=kind)
+
+
+def _retry_after(exc: urllib.error.HTTPError, fallback: float) -> float:
+    """优先用响应头里的 Retry-After（秒），没有就用指数退避值。"""
+    try:
+        value = exc.headers.get("Retry-After") if exc.headers else None
+        if value is None:
+            return fallback
+        seconds = float(str(value).strip())
+        if seconds <= 0:
+            return fallback
+        return min(MAX_RETRY_AFTER_SECONDS, seconds)
+    except (TypeError, ValueError, AttributeError):
+        return fallback
 
 
 def _parse_payload(payload: dict, symbol: str, timeframe: str) -> pd.DataFrame:
     chart = payload.get("chart") or {}
     if chart.get("error"):
-        raise DataUnavailable(f"{symbol} 接口报错: {chart['error']}")
+        raise DataUnavailable(f"{symbol} 接口报错: {chart['error']}", kind="not_found")
 
     results = chart.get("result") or []
     if not results:
-        raise DataUnavailable(f"{symbol} 无行情数据（代码可能已失效）")
+        raise DataUnavailable(f"{symbol} 无行情数据（代码可能已失效）", kind="not_found")
 
     result = results[0]
     timestamps = result.get("timestamp") or []
     quote = (result.get("indicators") or {}).get("quote") or []
     if not timestamps or not quote:
-        raise DataUnavailable(f"{symbol} 行情为空")
+        raise DataUnavailable(f"{symbol} 行情为空", kind="not_found")
 
     values = quote[0]
     frame = pd.DataFrame(

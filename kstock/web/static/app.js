@@ -603,12 +603,23 @@ function renderTable(signals) {
     : '—';
 }
 
+// 拉取失败的分类（后端 DataUnavailable.kind）：区分「该重试」与「这个标的别要了」
+const ERROR_KIND_LABEL = {
+  rate_limit: '限流，稍后重试',
+  upstream: '行情源异常',
+  network: '网络异常',
+  parse: '数据解析失败',
+  not_found: '无数据 / 代码失效',
+  unsupported: '周期不支持',
+};
+
 function renderErrors(errors) {
   const box = el('errors');
   box.innerHTML = '';
   (errors || []).forEach((e) => {
     const div = document.createElement('div');
-    div.textContent = `! ${e.symbol}: ${e.error}`;
+    const kind = ERROR_KIND_LABEL[e.kind] || '';
+    div.textContent = `! ${e.symbol}: ${e.error}${kind ? `（${kind}）` : ''}`;
     box.appendChild(div);
   });
 }

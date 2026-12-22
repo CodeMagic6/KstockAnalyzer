@@ -43,7 +43,25 @@ class Regime(str, Enum):
 
 
 class DataUnavailable(RuntimeError):
-    """数据源不可用（未安装客户端、网络失败、标的无数据等）。"""
+    """数据源不可用（未安装客户端、网络失败、标的无数据等）。
+
+    kind 记录失败类型，扫描结果的 errors 里会带出来，方便区分「该重试」和「这个标的别要了」：
+
+    - ``rate_limit``：限流（429），退避后重试；
+    - ``upstream``：行情源 5xx，退避后重试；
+    - ``network``：超时/连不上，退避后重试；
+    - ``parse``：返回内容解析不了，别重试；
+    - ``not_found``：代码失效/没有数据，别重试；
+    - ``unsupported``：该数据源不支持这个周期，别重试。
+    """
+
+    def __init__(self, message: str = "", kind: str = "unknown") -> None:
+        super().__init__(message)
+        self.kind = kind
+
+    @property
+    def retryable(self) -> bool:
+        return self.kind in ("rate_limit", "upstream", "network")
 
 
 def normalize_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
