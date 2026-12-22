@@ -56,8 +56,7 @@ DEFAULTS: dict[str, Any] = {
         "regime": 20,
     },
     # 告警推送：目前只实现邮件渠道，其余渠道仅保留配置位
-    "alerts": {
-        "enabled": False,
+    "alerts": {        "enabled": False,
         "min_score": 70.0,
         "dedupe_hours": 12.0,
         "max_per_message": 20,
@@ -72,6 +71,18 @@ DEFAULTS: dict[str, Any] = {
             "from_addr": "",
             "to_addrs": [],
         },
+    },
+    # LLM 复核层：只解释与排雷，不参与打分
+    "llm": {
+        "enabled": False,
+        "base_url": "https://api.openai.com/v1",
+        "model": "gpt-4o-mini",
+        "api_key": "",
+        "temperature": 0.2,
+        "max_tokens": 700,
+        "timeout": 40,
+        "proxy": "",
+        "cache_minutes": 60,
     },
 }
 
