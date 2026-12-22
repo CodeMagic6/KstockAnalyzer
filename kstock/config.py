@@ -417,6 +417,7 @@ def settings_view(config: dict[str, Any]) -> dict[str, Any]:
         "phase_risk": phase_risk_view,
         "alerts": {**_section_view(config, "alerts", SETTINGS_SPEC["alerts"]), "email": email_view},
         "llm": llm_view,
+        "cache": _section_view(config, "cache", SETTINGS_SPEC["cache"]),
         "universe": universe,
         "config_path": str(USER_CONFIG_PATH),
         "saved_at": _saved_at(),

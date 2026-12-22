@@ -40,6 +40,16 @@ def test_secret_kept_when_blank(local_path) -> None:
     assert view["llm"]["has_api_key"] is True
 
 
+def test_cache_switch_roundtrip(local_path) -> None:
+    """行情缓存开关：写进 local.yaml 后能读回，视图里也带上。"""
+    save_settings({"cache": {"enabled": False}})
+    merged = load_config()
+    assert merged["cache"]["enabled"] is False
+    # 只关开关时，目录与有效期保持默认
+    assert merged["cache"]["ttl_minutes"]["1d"] == DEFAULTS["cache"]["ttl_minutes"]["1d"]
+    assert settings_view(merged)["cache"]["enabled"] is False
+
+
 def test_email_settings(local_path) -> None:
     save_settings(
         {
