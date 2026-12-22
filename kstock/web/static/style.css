@@ -259,16 +259,6 @@ button.ghost { background: transparent; }
 .set-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
 .set-grid label.check { flex-direction: row; align-items: center; gap: 6px; }
 .set-grid label.wide { grid-column: 1 / -1; }
-.chan-row {
-  grid-column: 1 / -1; display: grid; grid-template-columns: 150px 1fr;
-  align-items: center; gap: 10px;
-}
-.chan-row label { flex-direction: row; align-items: center; gap: 6px; }
-.chan-row input[type="text"], .chan-row input[type="password"] {
-  background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px;
-  color: var(--text); padding: 5px 8px; font-size: 12px; outline: none;
-}
-.chan-row input:focus { border-color: var(--accent); }
 .set-grid input[type="text"], .set-grid input[type="number"],
 .set-grid input[type="password"], .set-grid select {
   background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px;

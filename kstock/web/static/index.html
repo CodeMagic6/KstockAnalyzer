@@ -239,7 +239,6 @@
     </div>
     <p class="muted">
       配置在工具栏「设置 → 告警推送」里填（保存到 config/local.yaml），保存后立即生效；
-      渠道支持邮件 / 企业微信群机器人 / Server酱 / 通用 Webhook，可同时开多个，单个失败不影响其它。
       邮件授权码也可用环境变量 <code>KSTOCK_SMTP_PASSWORD</code>。
       开启后每次扫描完成会自动推送达标的新信号，同一标的同方向在去重窗口内只推一次。
     </p>
@@ -400,18 +399,6 @@
           <label>授权码 <input id="setSmtpPass" type="password" placeholder="留空表示不修改" /></label>
           <label>发件地址 <input id="setSmtpFrom" type="text" placeholder="留空用账号" /></label>
           <label class="wide">收件人 <input id="setSmtpTo" type="text" placeholder="多个用逗号分隔" /></label>
-          <div class="chan-row">
-            <label class="check"><input id="setWecomEnabled" type="checkbox" /> 企业微信</label>
-            <input id="setWecomWebhook" type="text" placeholder="群机器人 webhook：https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=..." />
-          </div>
-          <div class="chan-row">
-            <label class="check"><input id="setServerchanEnabled" type="checkbox" /> Server酱</label>
-            <input id="setServerchanKey" type="password" placeholder="SendKey，如 SCTxxxx 或 sctp1234txxxx" />
-          </div>
-          <div class="chan-row">
-            <label class="check"><input id="setWebhookEnabled" type="checkbox" /> 通用 Webhook</label>
-            <input id="setWebhookUrl" type="text" placeholder="接收 JSON 的地址，如 http://内网服务/api/alert" />
-          </div>
         </div>
       </fieldset>
 

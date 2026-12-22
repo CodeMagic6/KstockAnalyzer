@@ -1,10 +1,9 @@
-"""信号告警推送：把扫描出的新信号推给用户。
+"""信号告警推送：把扫描出的新信号通过邮件推给用户。
 
 设计要点：
 - 只推「有方向且分数达标」的信号；
 - 同一标的 + 周期 + 方向 + 阶段在去重窗口内只推一次，避免反复扫描刷屏；
-- 渠道做成可插拔的 Channel：邮件（SMTP）、企业微信群机器人、Server酱、通用 Webhook，
-  同一批信号会并发地发给所有已启用的渠道，单个渠道失败不影响其它渠道；
+- 渠道做成可插拔的 Channel，目前实现 SMTP 邮件，企业微信/Server酱/Webhook 只留配置位；
 - 推送失败不影响扫描结果，错误以返回值交给界面，并写日志。
 """
 
@@ -14,9 +13,6 @@ import json
 import logging
 import os
 import smtplib
-import urllib.error
-import urllib.parse
-import urllib.request
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from email.header import Header
@@ -111,144 +107,6 @@ class EmailChannel:
                 pass
 
 
-def _http_post(
-    url: str,
-    *,
-    json_body: dict[str, Any] | None = None,
-    form: dict[str, Any] | None = None,
-    timeout: float = 15.0,
-) -> str:
-    """用标准库发一个 POST；非 2xx 直接抛错，返回值交给渠道自己判业务码。"""
-    if json_body is not None:
-        data = json.dumps(json_body, ensure_ascii=False).encode("utf-8")
-        content_type = "application/json; charset=utf-8"
-    else:
-        data = urllib.parse.urlencode(form or {}).encode("utf-8")
-        content_type = "application/x-www-form-urlencoded"
-    request = urllib.request.Request(
-        url,
-        data=data,
-        headers={"Content-Type": content_type, "User-Agent": "KStock/0.3"},
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            return response.read().decode("utf-8", errors="replace")
-    except urllib.error.HTTPError as exc:
-        detail = exc.read().decode("utf-8", errors="replace")[:200]
-        raise RuntimeError(f"HTTP {exc.code}：{detail}") from exc
-    except urllib.error.URLError as exc:
-        raise RuntimeError(f"网络错误：{exc.reason}") from exc
-
-
-def _loads(raw: str) -> dict[str, Any]:
-    try:
-        payload = json.loads(raw)
-    except (TypeError, ValueError):
-        return {}
-    return payload if isinstance(payload, dict) else {}
-
-
-@dataclass
-class WeComChannel:
-    """企业微信群机器人（markdown 消息）。"""
-
-    webhook: str
-    name: str = "wecom"
-
-    @property
-    def configured(self) -> bool:
-        return bool(self.webhook.strip())
-
-    def describe(self) -> dict[str, Any]:
-        return {"webhook_set": bool(self.webhook.strip()), "configured": self.configured}
-
-    def send(self, message: AlertMessage) -> None:
-        if not self.configured:
-            raise RuntimeError("企业微信机器人未配置 webhook")
-        content = f"## {message.subject}\n\n{message.body}"
-        # 企业微信 markdown 上限 4096 字节，按字符截断留点余量
-        if len(content) > 3800:
-            content = content[:3800] + "\n…（内容过长已截断）"
-        raw = _http_post(
-            self.webhook.strip(),
-            json_body={"msgtype": "markdown", "markdown": {"content": content}},
-        )
-        payload = _loads(raw)
-        errcode = payload.get("errcode")
-        if errcode not in (0, None):
-            raise RuntimeError(f"企业微信返回 errcode={errcode} {payload.get('errmsg', '')}")
-
-
-@dataclass
-class ServerChanChannel:
-    """Server酱（ServerChan Turbo / ³）推送。"""
-
-    send_key: str
-    name: str = "serverchan"
-
-    @property
-    def configured(self) -> bool:
-        return bool(self.send_key.strip())
-
-    def describe(self) -> dict[str, Any]:
-        key = self.send_key.strip()
-        return {
-            "key_set": bool(key),
-            "key_tail": key[-4:] if len(key) >= 4 else "",
-            "configured": bool(key),
-        }
-
-    def _url(self) -> str:
-        key = self.send_key.strip()
-        # Server酱³ 的 key 形如 sctp1234tXXXX（uid + token），走 push.ft07.com；Turbo 走 sctapi.ftqq.com
-        if key.lower().startswith("sctp"):
-            uid, _, token = key[4:].partition("t")
-            if uid and token:
-                return f"https://{uid}.push.ft07.com/send/{token}.send"
-        return f"https://sctapi.ftqq.com/{key}.send"
-
-    def send(self, message: AlertMessage) -> None:
-        if not self.configured:
-            raise RuntimeError("Server酱未配置 SendKey")
-        raw = _http_post(
-            self._url(),
-            form={"title": message.subject, "desp": message.body},
-        )
-        payload = _loads(raw)
-        code = payload.get("code")
-        if code not in (0, None):
-            raise RuntimeError(f"Server酱返回 code={code} {payload.get('message', '')}")
-
-
-@dataclass
-class WebhookChannel:
-    """通用 Webhook：POST 一段 JSON，方便接自建服务 / 钉钉中转 / n8n。"""
-
-    url: str
-    name: str = "webhook"
-
-    @property
-    def configured(self) -> bool:
-        return bool(self.url.strip())
-
-    def describe(self) -> dict[str, Any]:
-        return {"url_set": bool(self.url.strip()), "configured": self.configured}
-
-    def send(self, message: AlertMessage) -> None:
-        if not self.configured:
-            raise RuntimeError("Webhook 未配置 url")
-        _http_post(
-            self.url.strip(),
-            json_body={
-                "source": "kstock",
-                "title": message.subject,
-                "content": message.body,
-                "sent_at": datetime.now().astimezone().isoformat(timespec="seconds"),
-            },
-        )
-
-
 class Notifier:
     """把信号过滤、去重后分发到一个或多个渠道。"""
 
@@ -317,7 +175,7 @@ class Notifier:
                 "throttled": 0,
                 "channels": [],
                 "errors": [],
-                "message": "告警未启用：在「设置 → 告警推送」里打开总开关，并至少配好一个渠道",
+                "message": "告警未启用：在 config/default.yaml 的 alerts 段填好 SMTP 并设 enabled: true",
             }
         if not fresh:
             return {
@@ -353,19 +211,19 @@ class Notifier:
         }
 
     def send_test(self) -> dict[str, Any]:
-        """给所有已启用渠道发一条测试消息，不写入去重状态。"""
+        """发一封测试邮件，不写入去重状态。"""
         if not self.channels:
             return {
                 "sent": 0,
                 "channels": [],
                 "errors": [],
-                "message": "告警未启用：在「设置 → 告警推送」里打开总开关，并至少配好一个渠道",
+                "message": "告警未启用：在 config/default.yaml 的 alerts 段填好 SMTP 并设 enabled: true",
             }
         now = datetime.now().astimezone()
         message = AlertMessage(
             subject="[KStock] 告警测试",
             body=(
-                "这是一条测试消息，收到说明 KStock 的告警渠道配置可用。\n\n"
+                "这是一封测试邮件，收到说明 KStock 的邮件告警配置可用。\n\n"
                 f"发送时间：{now:%Y-%m-%d %H:%M:%S %z}\n"
                 f"分数门槛：{self.min_score:g}　去重窗口：{self.dedupe_hours:g} 小时\n"
             ),
@@ -375,7 +233,7 @@ class Notifier:
             "sent": 1 if sent_ok else 0,
             "channels": sent_ok,
             "errors": errors,
-            "message": f"测试消息已发送（{'/'.join(sent_ok)}）" if sent_ok else f"发送失败：{errors[0] if errors else '未知错误'}",
+            "message": "测试邮件已发送，请查收" if sent_ok else f"发送失败：{errors[0] if errors else '未知错误'}",
         }
 
     def _dispatch(self, message: AlertMessage) -> tuple[list[str], list[str]]:
@@ -446,18 +304,6 @@ def build_notifier(config: dict[str, Any], state_path: str | Path = DEFAULT_STAT
             channels.append(channel)
         else:
             LOGGER.warning("alerts.email 已开启但配置不完整（缺 smtp_host / 发件人 / 收件人）")
-
-    # 另外三个轻量渠道：只要总开关打开、渠道自身开启且填了地址就加进来
-    if alerts.get("enabled"):
-        wecom = alerts.get("wecom") or {}
-        if wecom.get("enabled") and str(wecom.get("webhook") or "").strip():
-            channels.append(WeComChannel(webhook=str(wecom["webhook"]).strip()))
-        serverchan = alerts.get("serverchan") or {}
-        if serverchan.get("enabled") and str(serverchan.get("send_key") or "").strip():
-            channels.append(ServerChanChannel(send_key=str(serverchan["send_key"]).strip()))
-        webhook = alerts.get("webhook") or {}
-        if webhook.get("enabled") and str(webhook.get("url") or "").strip():
-            channels.append(WebhookChannel(url=str(webhook["url"]).strip()))
     return Notifier(
         channels,
         min_score=float(alerts.get("min_score", 70.0)),

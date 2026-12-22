@@ -111,28 +111,6 @@ def test_phase_risk_roundtrip(local_path) -> None:
     assert view["extended"]["tp_atr"] == DEFAULTS["scan"]["phase_risk"]["extended"]["tp_atr"]
 
 
-def test_channel_settings_roundtrip(local_path) -> None:
-    save_settings(
-        {
-            "alerts": {
-                "enabled": True,
-                "wecom": {"enabled": True, "webhook": "https://wecom.example/x"},
-                "serverchan": {"enabled": True, "send_key": "SCT1"},
-                "webhook": {"enabled": False, "url": "http://127.0.0.1:9/hook"},
-            }
-        }
-    )
-    merged = load_config()
-    assert merged["alerts"]["wecom"]["webhook"] == "https://wecom.example/x"
-    assert merged["alerts"]["serverchan"]["send_key"] == "SCT1"
-    view = settings_view(merged)["channels"]
-    assert view["wecom"]["configured"] is True
-    assert view["webhook"]["url"] == "http://127.0.0.1:9/hook"
-    # 留空不覆盖已有地址
-    save_settings({"alerts": {"wecom": {"enabled": True, "webhook": ""}}})
-    assert load_config()["alerts"]["wecom"]["webhook"] == "https://wecom.example/x"
-
-
 def test_unknown_keys_ignored(local_path) -> None:
     save_settings({"scan": {"lookback": 300, "evil": "rm -rf"}})
     merged = load_config()

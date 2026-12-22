@@ -249,8 +249,7 @@ T+N 跟踪只复盘「已经记进账本的那几条」，样本少且带选择�
 - **扫描**：默认周期、回看根数、最低分、并发数、请求间隔、止损/止盈的 ATR 倍数；
 - **波段阶段**：箱体窗口/振幅/ATR 倍数、突破回看根数、延伸倍数、RSI 极值；
 - **按阶段风控**：四个阶段各自的止损倍数、止盈倍数、分数加成（见上一节）；
-- **告警推送**：总开关、推送门槛、去重小时、单封上限；渠道支持 SMTP 邮件、企业微信群机器人、
-  Server酱、通用 Webhook，可同时开多个；
+- **告警推送**：总开关、推送门槛、去重小时、单封上限，以及 SMTP 主机/端口/SSL/账号/授权码/收件人；
 - **AI 复核**：开关、服务地址、模型、温度、最大 token、代理、API Key；
 - **核心标的池**：四个市场各一个文本框，每行 `代码 名称`（名称可省略），保存后立即生效。
 
@@ -258,28 +257,18 @@ T+N 跟踪只复盘「已经记进账本的那几条」，样本少且带选择�
 留空表示不修改；`config/local.yaml` 已 gitignore，密钥不会进仓库；`default.yaml` 保持原样，删掉
 `local.yaml` 就回到默认配置。
 
-## 告警推送（邮件 / 企业微信 / Server酱 / Webhook）
+## 邮件告警
 
-扫描完成后自动把「有方向且分数达标」的新信号推出去，避免一直盯着界面。界面顶部「告警」按钮可以看渠道状态、发测试消息、手动推送本次扫描。
-
-四个渠道可以同时开，同一批信号会一起发；**单个渠道失败不影响其它渠道**，错误会回到界面上。
-只有至少一个渠道成功才会写入去重状态，全失败下次还能重试。
-
-| 渠道 | 需要填 | 说明 |
-|---|---|---|
-| 邮件 `email` | SMTP 主机/端口/账号/授权码/收件人 | 纯文本邮件，附分项与止损止盈 |
-| 企业微信 `wecom` | 群机器人 webhook | markdown 消息，超长自动截断 |
-| Server酱 `serverchan` | SendKey | 同时兼容 Turbo（`sctapi.ftqq.com`）与 Server酱³（`sctp…` → `push.ft07.com`）|
-| 通用 Webhook `webhook` | 目标 URL | POST `{"source":"kstock","title","content","sent_at"}`，可接自建服务/钉钉中转/n8n |
+扫描完成后自动把「有方向且分数达标」的新信号推一封邮件，避免一直盯着界面。界面顶部「告警」按钮可以看配置状态、发测试邮件、手动推送本次扫描。
 
 配置在工具栏「设置 → 告警推送」里填（保存到 `config/local.yaml`，保存后立即生效）；等价的 YAML 长这样：
 
 ```yaml
 alerts:
-  enabled: true            # 总开关，关掉则所有渠道都不发
+  enabled: true            # 总开关
   min_score: 70            # 只推分数 ≥ 该值的信号
   dedupe_hours: 12         # 同一标的+周期+方向+阶段在该窗口内只推一次
-  max_per_message: 20      # 单条消息最多列多少条
+  max_per_message: 20      # 单封邮件最多列多少条
   email:
     enabled: true
     smtp_host: smtp.qq.com
@@ -290,15 +279,6 @@ alerts:
     password: ""           # 邮箱授权码；留空则读环境变量 KSTOCK_SMTP_PASSWORD
     from_addr: ""          # 留空用 username
     to_addrs: ["me@example.com"]
-  wecom:
-    enabled: false
-    webhook: "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=xxx"
-  serverchan:
-    enabled: false
-    send_key: "SCTxxxxx"   # 或 sctp1234txxxx
-  webhook:
-    enabled: false
-    url: "http://your-service/api/kstock-alert"
 ```
 
 `kstock/alerts.py` 的实现要点：
@@ -383,7 +363,10 @@ python -m kstock --config my.yaml scan --market crypto
 
 ## 后续计划
 
-已完成的部分见上面各节（扫描/阶段、T+N 跟踪、回测、按阶段风控、邮件+企业微信+Server酱+Webhook 告警、LLM 复核、全市场分片扫描、设置中心）。
+已完成的部分见上面各节（扫描/阶段、T+N 跟踪、回测、按阶段风控、邮件告警、LLM 复核、全市场分片扫描、设置中心）。
+
+> 多渠道告警（企业微信 / Server酱 / 通用 Webhook）开发在分支 **`feature/alerts-multichannel`** 上，
+> 主线 `main` 只保留 SMTP 邮件，保证发布版依赖最少、配置最简单。
 
 还剩这些，按优先级：
 
