@@ -98,7 +98,7 @@ kstock/
 └── cli.py               # kstock scan / list
 config/default.yaml      # 扫描参数、打分权重、标的池
 start_web.ps1            # Windows 一键启动看盘服务
-tests/                   # 178 个离线单测（合成行情，不依赖网络）
+tests/                   # 179 个离线单测（合成行情，不依赖网络）
 ```
 
 ## 看盘接口
