@@ -104,11 +104,32 @@ def _parse_payload(payload: dict, symbol: str, timeframe: str) -> pd.DataFrame:
     frame = frame.dropna(subset=["close"])
 
     df = normalize_ohlcv(frame)
+    # 外汇是 24 小时连续市场，没有真正的跳空；Yahoo 的日线 open 与当根 close 几乎相等
+    # （实测实体 0.0125%，而日间涨跌有 0.25%），直接画会全是十字星、看着像美国线
+    if symbol.upper().endswith("=X"):
+        df = continuous_open(df)
     if timeframe == "4h":
         df = resample_timeframe(df, "4h")
     elif timeframe == "1y":
         df = resample_timeframe(df, "YE")
     return df
+
+
+def continuous_open(df: pd.DataFrame) -> pd.DataFrame:
+    """把 open 换成上一根收盘，让实体反映真实的涨跌。
+
+    只在不正常时动手：实体中位数明显小于真实涨跌中位数（Yahoo 外汇日线的典型症状）才替换，
+    4h / 周线这类本来就有正常实体的数据保持原样。
+    """
+    if len(df) < 3:
+        return df
+    body = (df["close"] - df["open"]).abs().median()
+    move = df["close"].diff().abs().dropna().median()
+    if move <= 0 or body * 4.0 > move:
+        return df
+    out = df.copy()
+    out.iloc[1:, out.columns.get_loc("open")] = out["close"].iloc[:-1].to_numpy()
+    return out
 
 
 def resample_timeframe(df: pd.DataFrame, rule: str) -> pd.DataFrame:
