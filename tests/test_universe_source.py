@@ -110,9 +110,48 @@ def test_build_dynamic_crypto_and_forex() -> None:
     assert all(item.source == "ccxt" for item in crypto)
 
     forex = universe_source.build_dynamic({}, "forex_all")
-    assert len(forex) == 56  # 8 种货币，含正反向
+    assert len(forex) == 240  # 16 种货币，含正反向
     assert any(item.symbol == "EURUSD=X" for item in forex)
     assert all(item.asset_class is AssetClass.FOREX for item in forex)
+    # 主流直盘/交叉盘排在前面，冷门盘靠后（冷门里有约 20 个 Yahoo 没数据）
+    assert forex[0].symbol == "USDEUR=X"
+    assert all(item.symbol.endswith("=X") for item in forex)
+
+
+def test_parse_crypto_markets_filters_and_sorts() -> None:
+    markets = [
+        {"symbol": "BTC/USDT", "base": "BTC", "quote": "USDT", "spot": True, "active": True, "quoteVolume": 900.0},
+        {"symbol": "ETH/USDT", "base": "ETH", "quote": "USDT", "spot": True, "active": True, "quoteVolume": 1200.0},
+        # 杠杆代币、非 USDT 计价、下架、合约，全部剔除
+        {"symbol": "BTCUP/USDT", "base": "BTCUP", "quote": "USDT", "spot": True, "active": True, "quoteVolume": 10.0},
+        {"symbol": "ETH3L/USDT", "base": "ETH3L", "quote": "USDT", "spot": True, "active": True, "quoteVolume": 10.0},
+        {"symbol": "BTC/USDC", "base": "BTC", "quote": "USDC", "spot": True, "active": True, "quoteVolume": 5000.0},
+        # 稳定币对成交额第一但没波动，进池只是浪费请求
+        {"symbol": "USDC/USDT", "base": "USDC", "quote": "USDT", "spot": True, "active": True, "quoteVolume": 99999.0},
+        {"symbol": "OLD/USDT", "base": "OLD", "quote": "USDT", "spot": True, "active": False, "quoteVolume": 800.0},
+        {"symbol": "BTC/USDT:USDT", "base": "BTC", "quote": "USDT", "spot": False, "active": True, "quoteVolume": 9999.0},
+    ]
+    rows = universe_source.parse_crypto_markets(markets)
+    # 按 24h 成交额从高到低，成交额高的先扫
+    assert [row["symbol"] for row in rows] == ["ETH/USDT", "BTC/USDT"]
+    assert rows[0]["source"] == "ccxt" and rows[0]["name"] == "ETH"
+
+
+def test_crypto_all_universe_caches_listing(tmp_path) -> None:
+    def provider() -> list[dict]:
+        return [
+            {"symbol": "SOL/USDT", "base": "SOL", "quote": "USDT", "spot": True, "active": True, "quoteVolume": 5.0}
+        ]
+
+    rows, meta = universe_source.crypto_all_universe(ttl_seconds=3600, cache_dir=tmp_path, provider=provider)
+    assert meta["origin"] == "network" and [row["symbol"] for row in rows] == ["SOL/USDT"]
+    assert (tmp_path / "crypto_all.json").exists()
+
+    def broken() -> list[dict]:
+        raise AssertionError("缓存新鲜时不应再连交易所")
+
+    rows2, meta2 = universe_source.crypto_all_universe(ttl_seconds=3600, cache_dir=tmp_path, provider=broken)
+    assert meta2["origin"] == "cache" and len(rows2) == 1
 
 
 def test_unknown_dynamic_market_raises() -> None:
@@ -142,7 +181,9 @@ def test_describe_dynamic_without_cache_does_not_network(monkeypatch, tmp_path) 
     assert groups["us_all"]["count"] == 0
     assert groups["us_all"]["dynamic"] is True
     assert groups["crypto_major"]["count"] == len(CRYPTO_MAJOR_ROWS)
-    assert groups["forex_all"]["count"] == 56
+    # 加密全市场没缓存时只报 0，不能顺手联网
+    assert groups["crypto_all"]["count"] == 0 and groups["crypto_all"]["dynamic"] is True
+    assert groups["forex_all"]["count"] == 240
 
 
 def test_lookup_instrument_reads_cache(monkeypatch, tmp_path) -> None:

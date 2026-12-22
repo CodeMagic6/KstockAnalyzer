@@ -119,7 +119,7 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument(
         "--market",
         default="all",
-        help="us/futures/forex/crypto/all，或全市场分组 us_all/crypto_major/forex_all",
+        help="us/futures/forex/crypto/all，或全市场分组 us_all/crypto_major/crypto_all/forex_all",
     )
     scan.add_argument(
         "--timeframe",
