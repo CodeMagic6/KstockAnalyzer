@@ -41,6 +41,37 @@ from .scan.score import build_signal
 EXIT_LABELS = {"tp": "止盈", "sl": "止损", "trail": "跟踪止损", "timeout": "到期平仓", "open": "未平仓"}
 GROUP_DIMS = ("phase_label", "direction", "asset_class")
 
+# 单边成本（基点，1bp = 0.01%）：手续费 + 滑点合计，按资产类别分档。
+# 只影响「净收益」口径，不改出场判定；一笔单买卖各收一次，往返 ×2。
+DEFAULT_COST_BPS: dict[str, float] = {
+    "equity": 5.0,  # 美股：佣金接近零，主要是点差/滑点
+    "futures": 2.0,  # 期货：手续费低、流动性最好
+    "forex": 1.5,  # 外汇：主流货币对点差
+    "crypto": 10.0,  # 加密：交易所手续费 + 明显滑点
+}
+FALLBACK_COST_BPS = 5.0
+
+
+def round_trip_cost_pct(asset_class: str, params: dict[str, Any]) -> float:
+    """往返成本占名义本金的比例（百分比）：买卖两侧各收一次单边成本。
+
+    ``params["cost_bps"]`` 可以是数字（所有市场同一档）或 {资产类别: 基点} 表，
+    缺项回落 ``DEFAULT_COST_BPS``；填 0 = 不计成本（毛利口径）。
+    """
+    table = params.get("cost_bps")
+    if isinstance(table, dict) and table:
+        raw: Any = table.get(asset_class, table.get("default", FALLBACK_COST_BPS))
+    elif isinstance(table, (int, float)) and not isinstance(table, bool):
+        raw = table
+    else:
+        raw = DEFAULT_COST_BPS.get(asset_class, FALLBACK_COST_BPS)
+    try:
+        bps = max(0.0, float(raw))
+    except (TypeError, ValueError):
+        bps = DEFAULT_COST_BPS.get(asset_class, FALLBACK_COST_BPS)
+    return 2.0 * bps / 100.0
+
+
 
 @dataclass
 class Trade:
@@ -66,6 +97,7 @@ class Trade:
     mae_pct: float
     atr: float
     atr_pct: float
+    cost_pct: float = 0.0  # 往返成本（百分比），净收益 = return_pct - cost_pct
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -85,6 +117,8 @@ class Trade:
             "exit_reason": self.exit_reason,
             "bars_held": self.bars_held,
             "return_pct": round(self.return_pct, 2),
+            "cost_pct": round(self.cost_pct, 3),
+            "net_return_pct": round(self.return_pct - self.cost_pct, 2),
             "mfe_pct": round(self.mfe_pct, 2),
             "mae_pct": round(self.mae_pct, 2),
             "atr": round(self.atr, 6),
@@ -262,6 +296,8 @@ def replay_symbol(
         start = max(start, n - max_bars - 1)
 
     lookback = int(params.get("lookback", 320))
+    # 单笔往返成本：按资产类别取一档，整段回放固定不变
+    cost_pct = round_trip_cost_pct(instrument.asset_class.value, params)
     # 出场规则：ema = 盈利到 trail_trigger_r 倍风险后改用 EMA 快线跟踪止损、不设固定止盈
     trail_mode = str(params.get("trail_mode", "off")).lower()
     trail_trigger = float(params.get("trail_trigger_r", 1.0))
@@ -386,6 +422,7 @@ def replay_symbol(
                 mae_pct=position["mae"],
                 atr=float(signal.atr),
                 atr_pct=float(signal.atr_pct),
+                cost_pct=cost_pct,
             )
         )
         position = None
@@ -421,12 +458,13 @@ def replay_symbol(
                 mae_pct=position["mae"],
                 atr=float(signal.atr),
                 atr_pct=float(signal.atr_pct),
+                cost_pct=cost_pct,
             )
         )
     return trades
 
 
-def _max_drawdown_pct(trades: list[Trade]) -> float:
+def _max_drawdown_pct(trades: list[Trade], net: bool = False) -> float:
     """等额本金曲线（每笔投入同样大小）上的最大回撤，百分比、正数。
 
     不做复利：不同标的的仓位本来就会重叠，按顺序复利会把「同时持仓」错误地串成
@@ -436,7 +474,8 @@ def _max_drawdown_pct(trades: list[Trade]) -> float:
     peak = 1.0
     worst = 0.0
     for trade in sorted(trades, key=lambda t: t.exit_at or t.entry_at):
-        equity += trade.return_pct / 100.0
+        value = trade.return_pct - trade.cost_pct if net else trade.return_pct
+        equity += value / 100.0
         peak = max(peak, equity)
         if peak > 0:
             worst = max(worst, (peak - equity) / peak * 100.0)
@@ -461,13 +500,20 @@ def _stats(trades: list[Trade]) -> dict[str, Any]:
             "profit_factor": None,
             "avg_bars": None,
             "max_drawdown": None,
+            "avg_net": None,
+            "profit_factor_net": None,
+            "max_drawdown_net": None,
+            "total_net": None,
         }
     # 跟踪止损的出场可盈可亏，按收益正负归类；到期平仓仍算「没打出来」，不进胜率分母
     wins = [t for t in closed if t.exit_reason == "tp" or (t.exit_reason == "trail" and t.return_pct > 0)]
     losses = [t for t in closed if t.exit_reason == "sl" or (t.exit_reason == "trail" and t.return_pct <= 0)]
     returns = [t.return_pct for t in closed]
+    nets = [t.return_pct - t.cost_pct for t in closed]
     gross_win = sum(t.return_pct for t in closed if t.return_pct > 0)
     gross_loss = abs(sum(t.return_pct for t in closed if t.return_pct < 0))
+    net_win = sum(value for value in nets if value > 0)
+    net_loss = abs(sum(value for value in nets if value < 0))
     decided = len(wins) + len(losses)
     return {
         "trades": len(trades),
@@ -485,6 +531,11 @@ def _stats(trades: list[Trade]) -> dict[str, Any]:
         "profit_factor": round(gross_win / gross_loss, 2) if gross_loss > 0 else None,
         "avg_bars": round(float(np.mean([t.bars_held for t in closed])), 1),
         "max_drawdown": round(_max_drawdown_pct(closed), 2),
+        # 净收益口径：扣掉往返成本后的同一批成交（成本按资产类别分档，见 DEFAULT_COST_BPS）
+        "avg_net": round(float(np.mean(nets)), 2),
+        "profit_factor_net": round(net_win / net_loss, 2) if net_loss > 0 else None,
+        "max_drawdown_net": round(_max_drawdown_pct(closed, net=True), 2),
+        "total_net": round(float(np.sum(nets)), 2),
     }
 
 

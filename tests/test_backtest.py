@@ -7,10 +7,12 @@ import pandas as pd
 import pytest
 
 from kstock.backtest import (
+    DEFAULT_COST_BPS,
     Trade,
     features_at,
     prepare,
     replay_symbol,
+    round_trip_cost_pct,
     run_backtest,
     summarize,
     warmup_bars,
@@ -183,6 +185,43 @@ def test_summarize_groups_by_phase_and_direction() -> None:
     assert set(groups) == {"phase_label", "direction", "asset_class"}
     assert groups["phase_label"][0]["group"] == "趋势中段"
     assert groups["direction"][0]["trades"] == 2
+
+
+def test_round_trip_cost_follows_asset_class() -> None:
+    """成本按资产类别分档，一笔单买卖各收一次（往返 ×2）。"""
+    assert round_trip_cost_pct("equity", {}) == pytest.approx(0.10)  # 5bp × 2
+    assert round_trip_cost_pct("crypto", {}) == pytest.approx(0.20)
+    assert round_trip_cost_pct("forex", {}) == pytest.approx(0.03)
+    # 数字覆盖所有市场，字典按类别覆盖，0 表示毛利口径
+    assert round_trip_cost_pct("equity", {"cost_bps": 20}) == pytest.approx(0.40)
+    assert round_trip_cost_pct("equity", {"cost_bps": {"equity": 1.0}}) == pytest.approx(0.02)
+    assert round_trip_cost_pct("equity", {"cost_bps": 0}) == 0.0
+    # 配置写坏了也不该炸：回落默认档
+    assert round_trip_cost_pct("equity", {"cost_bps": "坏值"}) == pytest.approx(
+        2 * DEFAULT_COST_BPS["equity"] / 100.0
+    )
+
+
+def test_replay_records_cost_and_net_stats() -> None:
+    df = make_df(seed=11)
+    trades = replay_symbol(INSTRUMENT, df, dict(PARAMS), WEIGHTS, "1d", max_hold=15, max_bars=400)
+    assert trades
+    # 美股单边 5bp → 每笔往返 0.1%，与出场方式无关
+    assert all(trade.cost_pct == pytest.approx(0.10) for trade in trades)
+    summary = summarize(trades)["summary"]
+    assert summary["avg_net"] == pytest.approx(summary["avg_return"] - 0.10, abs=0.02)
+    assert summary["profit_factor_net"] is not None
+    assert summary["max_drawdown_net"] is not None
+
+
+def test_zero_cost_keeps_net_equal_to_gross() -> None:
+    df = make_df(seed=11)
+    trades = replay_symbol(
+        INSTRUMENT, df, {**PARAMS, "cost_bps": 0}, WEIGHTS, "1d", max_hold=15, max_bars=400
+    )
+    summary = summarize(trades)["summary"]
+    assert summary["avg_net"] == pytest.approx(summary["avg_return"])
+    assert summary["max_drawdown_net"] == pytest.approx(summary["max_drawdown"])
 
 
 def test_run_backtest_collects_errors() -> None:

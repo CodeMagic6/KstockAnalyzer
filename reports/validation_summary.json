@@ -1,0 +1,1245 @@
+{
+ "generated_at": "2026-12-22 19:07",
+ "seed": 20261222,
+ "min_bars": 800,
+ "cost_bps": {
+  "equity": 5,
+  "futures": 2,
+  "forex": 1.5,
+  "crypto": 10
+ },
+ "overall": {
+  "trades": 55877,
+  "closed": 55750,
+  "win_rate": 27.81,
+  "avg_gross": 0.38,
+  "avg_net": 0.29,
+  "median_net": -0.67,
+  "profit_factor_net": 1.13,
+  "max_drawdown_net": 235.85,
+  "total_net": 16283.8,
+  "avg_bars": 11.7,
+  "ci": [
+   0.2,
+   0.38
+  ],
+  "long_ratio": 57.8,
+  "symbols": 288
+ },
+ "markets": {
+  "us": {
+   "trades": 23535,
+   "closed": 23503,
+   "win_rate": 27.49,
+   "avg_gross": -0.02,
+   "avg_net": -0.12,
+   "median_net": -0.68,
+   "profit_factor_net": 0.94,
+   "max_drawdown_net": 398.07,
+   "total_net": -2809.9,
+   "avg_bars": 11.5,
+   "ci": [
+    -0.2,
+    -0.04
+   ],
+   "long_ratio": 58.7,
+   "symbols": 100,
+   "symbols_with_trades": 100,
+   "bars_total": 481341,
+   "first": "1972-06-01",
+   "buy_hold_median": 43.2,
+   "label": "美股"
+  },
+  "crypto": {
+   "trades": 8082,
+   "closed": 8048,
+   "win_rate": 28.57,
+   "avg_gross": 2.41,
+   "avg_net": 2.21,
+   "median_net": -1.36,
+   "profit_factor_net": 1.37,
+   "max_drawdown_net": 40.03,
+   "total_net": 17818.5,
+   "avg_bars": 12.6,
+   "ci": [
+    1.71,
+    2.76
+   ],
+   "long_ratio": 61.7,
+   "symbols": 95,
+   "symbols_with_trades": 95,
+   "bars_total": 216242,
+   "first": "2014-09-17",
+   "buy_hold_median": -82.2,
+   "label": "加密"
+  },
+  "forex": {
+   "trades": 11881,
+   "closed": 11845,
+   "win_rate": 28.14,
+   "avg_gross": -0.11,
+   "avg_net": -0.14,
+   "median_net": -0.68,
+   "profit_factor_net": 0.83,
+   "max_drawdown_net": 1101.91,
+   "total_net": -1629.9,
+   "avg_bars": 11.7,
+   "ci": [
+    -0.17,
+    -0.1
+   ],
+   "long_ratio": 53.1,
+   "symbols": 48,
+   "symbols_with_trades": 48,
+   "bars_total": 291531,
+   "first": "1996-10-30",
+   "buy_hold_median": 0.9,
+   "label": "外汇"
+  },
+  "futures": {
+   "trades": 12379,
+   "closed": 12354,
+   "win_rate": 27.65,
+   "avg_gross": 0.28,
+   "avg_net": 0.24,
+   "median_net": -0.54,
+   "profit_factor_net": 1.16,
+   "max_drawdown_net": 72.77,
+   "total_net": 2905.1,
+   "avg_bars": 11.5,
+   "ci": [
+    0.14,
+    0.33
+   ],
+   "long_ratio": 58.1,
+   "symbols": 45,
+   "symbols_with_trades": 45,
+   "bars_total": 253081,
+   "first": "2000-01-03",
+   "buy_hold_median": 102.9,
+   "label": "期货"
+  }
+ },
+ "years": {
+  "1973": {
+   "trades": 10,
+   "closed": 10,
+   "win_rate": 44.44,
+   "avg_gross": -0.38,
+   "avg_net": -0.48,
+   "median_net": -0.83,
+   "profit_factor_net": 0.74,
+   "max_drawdown_net": 14.82,
+   "total_net": -4.8,
+   "avg_bars": 9.2,
+   "ci": [
+    NaN,
+    NaN
+   ],
+   "long_ratio": 30.0
+  },
+  "1974": {
+   "trades": 24,
+   "closed": 24,
+   "win_rate": 40.0,
+   "avg_gross": -0.53,
+   "avg_net": -0.63,
+   "median_net": -0.57,
+   "profit_factor_net": 0.88,
+   "max_drawdown_net": 61.86,
+   "total_net": -15.1,
+   "avg_bars": 13.9,
+   "ci": [
+    NaN,
+    NaN
+   ],
+   "long_ratio": 25.0
+  },
+  "1975": {
+   "trades": 40,
+   "closed": 40,
+   "win_rate": 26.09,
+   "avg_gross": 2.38,
+   "avg_net": 2.28,
+   "median_net": -0.1,
+   "profit_factor_net": 2.13,
+   "max_drawdown_net": 15.78,
+   "total_net": 91.3,
+   "avg_bars": 13.9,
+   "ci": [
+    0.02,
+    4.82
+   ],
+   "long_ratio": 60.0
+  },
+  "1976": {
+   "trades": 32,
+   "closed": 32,
+   "win_rate": 36.84,
+   "avg_gross": 0.82,
+   "avg_net": 0.72,
+   "median_net": -0.1,
+   "profit_factor_net": 1.43,
+   "max_drawdown_net": 21.28,
+   "total_net": 23.2,
+   "avg_bars": 13.1,
+   "ci": [
+    -1.31,
+    2.89
+   ],
+   "long_ratio": 59.4
+  },
+  "1977": {
+   "trades": 32,
+   "closed": 32,
+   "win_rate": 19.05,
+   "avg_gross": -1.31,
+   "avg_net": -1.41,
+   "median_net": -1.87,
+   "profit_factor_net": 0.26,
+   "max_drawdown_net": 45.66,
+   "total_net": -45.3,
+   "avg_bars": 13.2,
+   "ci": [
+    -2.41,
+    -0.36
+   ],
+   "long_ratio": 43.8
+  },
+  "1978": {
+   "trades": 33,
+   "closed": 33,
+   "win_rate": 34.78,
+   "avg_gross": -0.29,
+   "avg_net": -0.39,
+   "median_net": -0.43,
+   "profit_factor_net": 0.83,
+   "max_drawdown_net": 27.54,
+   "total_net": -12.8,
+   "avg_bars": 12.8,
+   "ci": [
+    -2.34,
+    1.48
+   ],
+   "long_ratio": 48.5
+  },
+  "1979": {
+   "trades": 33,
+   "closed": 33,
+   "win_rate": 33.33,
+   "avg_gross": 2.25,
+   "avg_net": 2.15,
+   "median_net": -0.1,
+   "profit_factor_net": 2.23,
+   "max_drawdown_net": 12.68,
+   "total_net": 70.9,
+   "avg_bars": 15.8,
+   "ci": [
+    -0.9,
+    5.67
+   ],
+   "long_ratio": 54.5
+  },
+  "1980": {
+   "trades": 31,
+   "closed": 31,
+   "win_rate": 35.29,
+   "avg_gross": 0.04,
+   "avg_net": -0.06,
+   "median_net": -0.1,
+   "profit_factor_net": 0.98,
+   "max_drawdown_net": 41.17,
+   "total_net": -1.8,
+   "avg_bars": 15.0,
+   "ci": [
+    -3.45,
+    3.63
+   ],
+   "long_ratio": 64.5
+  },
+  "1981": {
+   "trades": 119,
+   "closed": 119,
+   "win_rate": 27.85,
+   "avg_gross": 1.18,
+   "avg_net": 1.08,
+   "median_net": -0.84,
+   "profit_factor_net": 1.5,
+   "max_drawdown_net": 15.25,
+   "total_net": 129.1,
+   "avg_bars": 12.7,
+   "ci": [
+    -0.14,
+    2.4
+   ],
+   "long_ratio": 47.1
+  },
+  "1982": {
+   "trades": 118,
+   "closed": 118,
+   "win_rate": 30.14,
+   "avg_gross": 1.24,
+   "avg_net": 1.14,
+   "median_net": -0.1,
+   "profit_factor_net": 1.62,
+   "max_drawdown_net": 37.48,
+   "total_net": 134.9,
+   "avg_bars": 13.3,
+   "ci": [
+    0.06,
+    2.31
+   ],
+   "long_ratio": 59.3
+  },
+  "1983": {
+   "trades": 128,
+   "closed": 128,
+   "win_rate": 24.05,
+   "avg_gross": 0.6,
+   "avg_net": 0.5,
+   "median_net": -0.41,
+   "profit_factor_net": 1.26,
+   "max_drawdown_net": 55.14,
+   "total_net": 64.5,
+   "avg_bars": 13.7,
+   "ci": [
+    -0.54,
+    1.73
+   ],
+   "long_ratio": 57.8
+  },
+  "1984": {
+   "trades": 213,
+   "closed": 213,
+   "win_rate": 15.61,
+   "avg_gross": 0.37,
+   "avg_net": 0.27,
+   "median_net": -0.1,
+   "profit_factor_net": 1.23,
+   "max_drawdown_net": 39.36,
+   "total_net": 56.6,
+   "avg_bars": 8.2,
+   "ci": [
+    -0.33,
+    0.86
+   ],
+   "long_ratio": 33.8
+  },
+  "1985": {
+   "trades": 220,
+   "closed": 220,
+   "win_rate": 14.37,
+   "avg_gross": 0.2,
+   "avg_net": 0.1,
+   "median_net": -0.14,
+   "profit_factor_net": 1.05,
+   "max_drawdown_net": 61.28,
+   "total_net": 21.1,
+   "avg_bars": 9.8,
+   "ci": [
+    -0.67,
+    0.96
+   ],
+   "long_ratio": 55.9
+  },
+  "1986": {
+   "trades": 173,
+   "closed": 173,
+   "win_rate": 35.54,
+   "avg_gross": 0.17,
+   "avg_net": 0.07,
+   "median_net": -0.95,
+   "profit_factor_net": 1.02,
+   "max_drawdown_net": 61.48,
+   "total_net": 12.0,
+   "avg_bars": 12.9,
+   "ci": [
+    -1.06,
+    1.24
+   ],
+   "long_ratio": 64.2
+  },
+  "1987": {
+   "trades": 182,
+   "closed": 182,
+   "win_rate": 25.0,
+   "avg_gross": 1.58,
+   "avg_net": 1.48,
+   "median_net": -0.86,
+   "profit_factor_net": 1.5,
+   "max_drawdown_net": 45.3,
+   "total_net": 269.5,
+   "avg_bars": 13.7,
+   "ci": [
+    -0.08,
+    3.09
+   ],
+   "long_ratio": 61.5
+  },
+  "1988": {
+   "trades": 240,
+   "closed": 240,
+   "win_rate": 24.31,
+   "avg_gross": -0.65,
+   "avg_net": -0.75,
+   "median_net": -1.81,
+   "profit_factor_net": 0.69,
+   "max_drawdown_net": 172.3,
+   "total_net": -180.7,
+   "avg_bars": 10.5,
+   "ci": [
+    -1.45,
+    -0.04
+   ],
+   "long_ratio": 57.9
+  },
+  "1989": {
+   "trades": 250,
+   "closed": 250,
+   "win_rate": 27.27,
+   "avg_gross": 0.13,
+   "avg_net": 0.03,
+   "median_net": -1.2,
+   "profit_factor_net": 1.01,
+   "max_drawdown_net": 114.0,
+   "total_net": 7.8,
+   "avg_bars": 11.2,
+   "ci": [
+    -0.87,
+    1.13
+   ],
+   "long_ratio": 68.8
+  },
+  "1990": {
+   "trades": 216,
+   "closed": 216,
+   "win_rate": 28.92,
+   "avg_gross": 0.16,
+   "avg_net": 0.06,
+   "median_net": -1.62,
+   "profit_factor_net": 1.02,
+   "max_drawdown_net": 163.78,
+   "total_net": 13.5,
+   "avg_bars": 11.0,
+   "ci": [
+    -0.89,
+    0.95
+   ],
+   "long_ratio": 51.4
+  },
+  "1991": {
+   "trades": 264,
+   "closed": 264,
+   "win_rate": 28.12,
+   "avg_gross": 0.77,
+   "avg_net": 0.67,
+   "median_net": -0.72,
+   "profit_factor_net": 1.28,
+   "max_drawdown_net": 46.12,
+   "total_net": 176.0,
+   "avg_bars": 11.3,
+   "ci": [
+    -0.32,
+    1.74
+   ],
+   "long_ratio": 63.6
+  },
+  "1992": {
+   "trades": 249,
+   "closed": 249,
+   "win_rate": 27.07,
+   "avg_gross": -0.71,
+   "avg_net": -0.81,
+   "median_net": -1.05,
+   "profit_factor_net": 0.68,
+   "max_drawdown_net": 219.12,
+   "total_net": -200.6,
+   "avg_bars": 10.9,
+   "ci": [
+    -1.57,
+    -0.07
+   ],
+   "long_ratio": 59.0
+  },
+  "1993": {
+   "trades": 260,
+   "closed": 260,
+   "win_rate": 36.56,
+   "avg_gross": 0.42,
+   "avg_net": 0.32,
+   "median_net": -0.1,
+   "profit_factor_net": 1.17,
+   "max_drawdown_net": 40.79,
+   "total_net": 81.9,
+   "avg_bars": 12.2,
+   "ci": [
+    -0.4,
+    1.01
+   ],
+   "long_ratio": 62.3
+  },
+  "1994": {
+   "trades": 284,
+   "closed": 284,
+   "win_rate": 29.82,
+   "avg_gross": -0.45,
+   "avg_net": -0.55,
+   "median_net": -1.18,
+   "profit_factor_net": 0.74,
+   "max_drawdown_net": 154.75,
+   "total_net": -156.8,
+   "avg_bars": 10.4,
+   "ci": [
+    -1.12,
+    0.06
+   ],
+   "long_ratio": 50.0
+  },
+  "1995": {
+   "trades": 306,
+   "closed": 306,
+   "win_rate": 33.48,
+   "avg_gross": 0.14,
+   "avg_net": 0.04,
+   "median_net": -0.11,
+   "profit_factor_net": 1.02,
+   "max_drawdown_net": 55.9,
+   "total_net": 11.8,
+   "avg_bars": 11.4,
+   "ci": [
+    -0.5,
+    0.59
+   ],
+   "long_ratio": 66.7
+  },
+  "1996": {
+   "trades": 320,
+   "closed": 320,
+   "win_rate": 26.0,
+   "avg_gross": -0.12,
+   "avg_net": -0.22,
+   "median_net": -1.36,
+   "profit_factor_net": 0.89,
+   "max_drawdown_net": 106.32,
+   "total_net": -69.2,
+   "avg_bars": 10.4,
+   "ci": [
+    -0.8,
+    0.4
+   ],
+   "long_ratio": 67.2
+  },
+  "1997": {
+   "trades": 323,
+   "closed": 323,
+   "win_rate": 30.43,
+   "avg_gross": 0.31,
+   "avg_net": 0.22,
+   "median_net": -0.92,
+   "profit_factor_net": 1.1,
+   "max_drawdown_net": 114.02,
+   "total_net": 69.5,
+   "avg_bars": 10.8,
+   "ci": [
+    -0.46,
+    0.88
+   ],
+   "long_ratio": 71.2
+  },
+  "1998": {
+   "trades": 322,
+   "closed": 322,
+   "win_rate": 30.8,
+   "avg_gross": 0.29,
+   "avg_net": 0.2,
+   "median_net": -1.11,
+   "profit_factor_net": 1.07,
+   "max_drawdown_net": 104.97,
+   "total_net": 62.8,
+   "avg_bars": 11.6,
+   "ci": [
+    -0.7,
+    1.09
+   ],
+   "long_ratio": 54.7
+  },
+  "1999": {
+   "trades": 349,
+   "closed": 349,
+   "win_rate": 26.95,
+   "avg_gross": -0.19,
+   "avg_net": -0.29,
+   "median_net": -1.02,
+   "profit_factor_net": 0.88,
+   "max_drawdown_net": 137.02,
+   "total_net": -101.4,
+   "avg_bars": 11.4,
+   "ci": [
+    -0.99,
+    0.46
+   ],
+   "long_ratio": 56.2
+  },
+  "2000": {
+   "trades": 362,
+   "closed": 362,
+   "win_rate": 28.83,
+   "avg_gross": -0.48,
+   "avg_net": -0.57,
+   "median_net": -1.31,
+   "profit_factor_net": 0.8,
+   "max_drawdown_net": 183.71,
+   "total_net": -205.6,
+   "avg_bars": 11.2,
+   "ci": [
+    -1.34,
+    0.22
+   ],
+   "long_ratio": 56.6
+  },
+  "2001": {
+   "trades": 545,
+   "closed": 545,
+   "win_rate": 27.83,
+   "avg_gross": -0.5,
+   "avg_net": -0.58,
+   "median_net": -1.03,
+   "profit_factor_net": 0.77,
+   "max_drawdown_net": 391.86,
+   "total_net": -314.2,
+   "avg_bars": 11.8,
+   "ci": [
+    -1.09,
+    -0.03
+   ],
+   "long_ratio": 55.2
+  },
+  "2002": {
+   "trades": 809,
+   "closed": 809,
+   "win_rate": 29.87,
+   "avg_gross": -0.01,
+   "avg_net": -0.08,
+   "median_net": -0.58,
+   "profit_factor_net": 0.96,
+   "max_drawdown_net": 232.51,
+   "total_net": -63.5,
+   "avg_bars": 11.3,
+   "ci": [
+    -0.46,
+    0.31
+   ],
+   "long_ratio": 56.9
+  },
+  "2003": {
+   "trades": 912,
+   "closed": 912,
+   "win_rate": 28.36,
+   "avg_gross": 0.26,
+   "avg_net": 0.19,
+   "median_net": -0.74,
+   "profit_factor_net": 1.11,
+   "max_drawdown_net": 126.86,
+   "total_net": 171.5,
+   "avg_bars": 11.5,
+   "ci": [
+    -0.13,
+    0.51
+   ],
+   "long_ratio": 69.5
+  },
+  "2004": {
+   "trades": 1089,
+   "closed": 1089,
+   "win_rate": 29.06,
+   "avg_gross": -0.03,
+   "avg_net": -0.09,
+   "median_net": -0.82,
+   "profit_factor_net": 0.94,
+   "max_drawdown_net": 263.54,
+   "total_net": -95.8,
+   "avg_bars": 11.5,
+   "ci": [
+    -0.33,
+    0.17
+   ],
+   "long_ratio": 60.0
+  },
+  "2005": {
+   "trades": 1488,
+   "closed": 1488,
+   "win_rate": 26.54,
+   "avg_gross": -0.02,
+   "avg_net": -0.07,
+   "median_net": -0.76,
+   "profit_factor_net": 0.94,
+   "max_drawdown_net": 264.72,
+   "total_net": -105.5,
+   "avg_bars": 11.2,
+   "ci": [
+    -0.25,
+    0.11
+   ],
+   "long_ratio": 56.7
+  },
+  "2006": {
+   "trades": 1427,
+   "closed": 1427,
+   "win_rate": 27.06,
+   "avg_gross": 0.16,
+   "avg_net": 0.11,
+   "median_net": -0.55,
+   "profit_factor_net": 1.09,
+   "max_drawdown_net": 103.53,
+   "total_net": 152.5,
+   "avg_bars": 11.5,
+   "ci": [
+    -0.1,
+    0.31
+   ],
+   "long_ratio": 61.5
+  },
+  "2007": {
+   "trades": 1562,
+   "closed": 1562,
+   "win_rate": 29.69,
+   "avg_gross": -0.08,
+   "avg_net": -0.13,
+   "median_net": -0.75,
+   "profit_factor_net": 0.91,
+   "max_drawdown_net": 308.69,
+   "total_net": -208.6,
+   "avg_bars": 11.0,
+   "ci": [
+    -0.33,
+    0.07
+   ],
+   "long_ratio": 58.6
+  },
+  "2008": {
+   "trades": 1456,
+   "closed": 1456,
+   "win_rate": 33.59,
+   "avg_gross": 0.56,
+   "avg_net": 0.51,
+   "median_net": -0.47,
+   "profit_factor_net": 1.25,
+   "max_drawdown_net": 539.99,
+   "total_net": 741.1,
+   "avg_bars": 12.3,
+   "ci": [
+    0.12,
+    0.87
+   ],
+   "long_ratio": 47.7
+  },
+  "2009": {
+   "trades": 1550,
+   "closed": 1550,
+   "win_rate": 29.46,
+   "avg_gross": -0.33,
+   "avg_net": -0.39,
+   "median_net": -0.88,
+   "profit_factor_net": 0.82,
+   "max_drawdown_net": 741.61,
+   "total_net": -601.7,
+   "avg_bars": 12.0,
+   "ci": [
+    -0.68,
+    -0.09
+   ],
+   "long_ratio": 64.2
+  },
+  "2010": {
+   "trades": 1642,
+   "closed": 1642,
+   "win_rate": 30.54,
+   "avg_gross": 0.13,
+   "avg_net": 0.07,
+   "median_net": -0.57,
+   "profit_factor_net": 1.05,
+   "max_drawdown_net": 577.61,
+   "total_net": 119.0,
+   "avg_bars": 12.1,
+   "ci": [
+    -0.14,
+    0.31
+   ],
+   "long_ratio": 60.1
+  },
+  "2011": {
+   "trades": 1512,
+   "closed": 1512,
+   "win_rate": 23.46,
+   "avg_gross": -0.48,
+   "avg_net": -0.54,
+   "median_net": -1.18,
+   "profit_factor_net": 0.71,
+   "max_drawdown_net": 896.85,
+   "total_net": -811.4,
+   "avg_bars": 11.1,
+   "ci": [
+    -0.76,
+    -0.3
+   ],
+   "long_ratio": 53.7
+  },
+  "2012": {
+   "trades": 1579,
+   "closed": 1579,
+   "win_rate": 26.24,
+   "avg_gross": 0.19,
+   "avg_net": 0.13,
+   "median_net": -0.57,
+   "profit_factor_net": 1.09,
+   "max_drawdown_net": 69.44,
+   "total_net": 200.6,
+   "avg_bars": 11.9,
+   "ci": [
+    -0.09,
+    0.35
+   ],
+   "long_ratio": 56.5
+  },
+  "2013": {
+   "trades": 1616,
+   "closed": 1616,
+   "win_rate": 29.28,
+   "avg_gross": -0.06,
+   "avg_net": -0.12,
+   "median_net": -0.66,
+   "profit_factor_net": 0.91,
+   "max_drawdown_net": 179.84,
+   "total_net": -192.1,
+   "avg_bars": 11.4,
+   "ci": [
+    -0.28,
+    0.05
+   ],
+   "long_ratio": 59.0
+  },
+  "2014": {
+   "trades": 1661,
+   "closed": 1661,
+   "win_rate": 28.91,
+   "avg_gross": 0.01,
+   "avg_net": -0.05,
+   "median_net": -0.57,
+   "profit_factor_net": 0.96,
+   "max_drawdown_net": 286.89,
+   "total_net": -81.7,
+   "avg_bars": 11.2,
+   "ci": [
+    -0.22,
+    0.14
+   ],
+   "long_ratio": 54.4
+  },
+  "2015": {
+   "trades": 1525,
+   "closed": 1525,
+   "win_rate": 24.16,
+   "avg_gross": 0.03,
+   "avg_net": -0.03,
+   "median_net": -0.89,
+   "profit_factor_net": 0.98,
+   "max_drawdown_net": 419.52,
+   "total_net": -51.8,
+   "avg_bars": 11.8,
+   "ci": [
+    -0.28,
+    0.22
+   ],
+   "long_ratio": 49.4
+  },
+  "2016": {
+   "trades": 1757,
+   "closed": 1757,
+   "win_rate": 24.4,
+   "avg_gross": -0.1,
+   "avg_net": -0.17,
+   "median_net": -0.91,
+   "profit_factor_net": 0.89,
+   "max_drawdown_net": 582.74,
+   "total_net": -297.5,
+   "avg_bars": 11.6,
+   "ci": [
+    -0.38,
+    0.05
+   ],
+   "long_ratio": 54.7
+  },
+  "2017": {
+   "trades": 1798,
+   "closed": 1798,
+   "win_rate": 27.59,
+   "avg_gross": 0.32,
+   "avg_net": 0.25,
+   "median_net": -0.48,
+   "profit_factor_net": 1.21,
+   "max_drawdown_net": 120.89,
+   "total_net": 458.2,
+   "avg_bars": 11.5,
+   "ci": [
+    -0.05,
+    0.59
+   ],
+   "long_ratio": 63.1
+  },
+  "2018": {
+   "trades": 1944,
+   "closed": 1944,
+   "win_rate": 29.0,
+   "avg_gross": 0.21,
+   "avg_net": 0.14,
+   "median_net": -0.49,
+   "profit_factor_net": 1.09,
+   "max_drawdown_net": 455.71,
+   "total_net": 265.9,
+   "avg_bars": 11.5,
+   "ci": [
+    -0.13,
+    0.41
+   ],
+   "long_ratio": 48.4
+  },
+  "2019": {
+   "trades": 2241,
+   "closed": 2241,
+   "win_rate": 25.59,
+   "avg_gross": 0.1,
+   "avg_net": 0.01,
+   "median_net": -0.54,
+   "profit_factor_net": 1.01,
+   "max_drawdown_net": 337.06,
+   "total_net": 24.3,
+   "avg_bars": 12.0,
+   "ci": [
+    -0.32,
+    0.34
+   ],
+   "long_ratio": 61.9
+  },
+  "2020": {
+   "trades": 2597,
+   "closed": 2597,
+   "win_rate": 30.3,
+   "avg_gross": 1.69,
+   "avg_net": 1.59,
+   "median_net": -0.49,
+   "profit_factor_net": 1.52,
+   "max_drawdown_net": 122.49,
+   "total_net": 4124.6,
+   "avg_bars": 12.2,
+   "ci": [
+    0.96,
+    2.23
+   ],
+   "long_ratio": 64.0
+  },
+  "2021": {
+   "trades": 2968,
+   "closed": 2968,
+   "win_rate": 27.17,
+   "avg_gross": 2.11,
+   "avg_net": 2.0,
+   "median_net": -0.76,
+   "profit_factor_net": 1.61,
+   "max_drawdown_net": 328.36,
+   "total_net": 5945.2,
+   "avg_bars": 11.7,
+   "ci": [
+    1.17,
+    2.92
+   ],
+   "long_ratio": 62.4
+  },
+  "2022": {
+   "trades": 2726,
+   "closed": 2726,
+   "win_rate": 28.7,
+   "avg_gross": 0.16,
+   "avg_net": 0.05,
+   "median_net": -0.75,
+   "profit_factor_net": 1.02,
+   "max_drawdown_net": 242.27,
+   "total_net": 140.0,
+   "avg_bars": 12.4,
+   "ci": [
+    -0.36,
+    0.47
+   ],
+   "long_ratio": 45.8
+  },
+  "2023": {
+   "trades": 3489,
+   "closed": 3489,
+   "win_rate": 28.29,
+   "avg_gross": 1.32,
+   "avg_net": 1.2,
+   "median_net": -0.69,
+   "profit_factor_net": 1.47,
+   "max_drawdown_net": 185.24,
+   "total_net": 4182.5,
+   "avg_bars": 11.8,
+   "ci": [
+    0.76,
+    1.66
+   ],
+   "long_ratio": 60.0
+  },
+  "2024": {
+   "trades": 3769,
+   "closed": 3769,
+   "win_rate": 27.38,
+   "avg_gross": 0.2,
+   "avg_net": 0.09,
+   "median_net": -0.83,
+   "profit_factor_net": 1.02,
+   "max_drawdown_net": 954.49,
+   "total_net": 323.1,
+   "avg_bars": 11.6,
+   "ci": [
+    -0.48,
+    0.66
+   ],
+   "long_ratio": 63.9
+  },
+  "2025": {
+   "trades": 3518,
+   "closed": 3518,
+   "win_rate": 24.85,
+   "avg_gross": -0.13,
+   "avg_net": -0.24,
+   "median_net": -0.7,
+   "profit_factor_net": 0.93,
+   "max_drawdown_net": 438.05,
+   "total_net": -858.8,
+   "avg_bars": 11.9,
+   "ci": [
+    -0.6,
+    0.1
+   ],
+   "long_ratio": 56.1
+  },
+  "2026": {
+   "trades": 3564,
+   "closed": 3437,
+   "win_rate": 28.79,
+   "avg_gross": 0.94,
+   "avg_net": 0.82,
+   "median_net": -0.41,
+   "profit_factor_net": 1.32,
+   "max_drawdown_net": 374.75,
+   "total_net": 2815.7,
+   "avg_bars": 11.8,
+   "ci": [
+    0.47,
+    1.19
+   ],
+   "long_ratio": 54.9
+  }
+ },
+ "directions": {
+  "long": {
+   "trades": 32262,
+   "closed": 32230,
+   "win_rate": 29.19,
+   "avg_gross": 0.66,
+   "avg_net": 0.58,
+   "median_net": -0.61,
+   "profit_factor_net": 1.26,
+   "max_drawdown_net": 33.37,
+   "total_net": 18549.2,
+   "avg_bars": 11.8,
+   "ci": [
+    0.43,
+    0.71
+   ],
+   "long_ratio": 100.0
+  },
+  "short": {
+   "trades": 23615,
+   "closed": 23520,
+   "win_rate": 25.91,
+   "avg_gross": -0.01,
+   "avg_net": -0.1,
+   "median_net": -0.75,
+   "profit_factor_net": 0.96,
+   "max_drawdown_net": 4796.84,
+   "total_net": -2265.3,
+   "avg_bars": 11.6,
+   "ci": [
+    -0.2,
+    -0.0
+   ],
+   "long_ratio": 0.0
+  }
+ },
+ "phases": {
+  "突破初期": {
+   "trades": 10799,
+   "closed": 10761,
+   "win_rate": 21.55,
+   "avg_gross": 0.35,
+   "avg_net": 0.26,
+   "median_net": -0.98,
+   "profit_factor_net": 1.12,
+   "max_drawdown_net": 416.38,
+   "total_net": 2825.0,
+   "avg_bars": 10.7,
+   "ci": [
+    0.06,
+    0.48
+   ],
+   "long_ratio": 55.0
+  },
+  "箱体整理": {
+   "trades": 15417,
+   "closed": 15393,
+   "win_rate": 27.69,
+   "avg_gross": 0.01,
+   "avg_net": -0.05,
+   "median_net": -0.46,
+   "profit_factor_net": 0.93,
+   "max_drawdown_net": 436.15,
+   "total_net": -800.7,
+   "avg_bars": 10.4,
+   "ci": [
+    -0.09,
+    -0.01
+   ],
+   "long_ratio": 49.2
+  },
+  "趋势中段": {
+   "trades": 29042,
+   "closed": 28977,
+   "win_rate": 30.67,
+   "avg_gross": 0.58,
+   "avg_net": 0.48,
+   "median_net": -0.7,
+   "profit_factor_net": 1.16,
+   "max_drawdown_net": 128.45,
+   "total_net": 13856.9,
+   "avg_bars": 12.7,
+   "ci": [
+    0.33,
+    0.63
+   ],
+   "long_ratio": 62.8
+  },
+  "趋势末段": {
+   "trades": 619,
+   "closed": 619,
+   "win_rate": 20.89,
+   "avg_gross": 0.72,
+   "avg_net": 0.65,
+   "median_net": -0.87,
+   "profit_factor_net": 1.33,
+   "max_drawdown_net": 79.26,
+   "total_net": 402.6,
+   "avg_bars": 11.8,
+   "ci": [
+    0.02,
+    1.31
+   ],
+   "long_ratio": 89.3
+  }
+ },
+ "symbols": 288,
+ "failed": [],
+ "baseline": {
+  "us": {
+   "trades": 16337,
+   "closed": 16323,
+   "win_rate": 29.03,
+   "avg_gross": 0.19,
+   "avg_net": 0.09,
+   "median_net": -1.17,
+   "profit_factor_net": 1.04,
+   "max_drawdown_net": 95.56,
+   "total_net": 1457.8,
+   "avg_bars": 12.1,
+   "ci": [
+    -0.02,
+    0.2
+   ],
+   "long_ratio": 63.1,
+   "symbols": 34,
+   "symbols_with_trades": 34,
+   "bars_total": 334262,
+   "first": "1970-01-02",
+   "buy_hold_median": 12337.4,
+   "label": "美股"
+  },
+  "crypto": {
+   "trades": 1184,
+   "closed": 1180,
+   "win_rate": 27.25,
+   "avg_gross": 3.27,
+   "avg_net": 3.07,
+   "median_net": -1.79,
+   "profit_factor_net": 1.6,
+   "max_drawdown_net": 23.64,
+   "total_net": 3625.9,
+   "avg_bars": 12.7,
+   "ci": [
+    1.87,
+    4.31
+   ],
+   "long_ratio": 64.2,
+   "symbols": 8,
+   "symbols_with_trades": 8,
+   "bars_total": 27048,
+   "first": "2014-09-17",
+   "buy_hold_median": 2264.8,
+   "label": "加密"
+  },
+  "forex": {
+   "trades": 3846,
+   "closed": 3835,
+   "win_rate": 28.18,
+   "avg_gross": -0.0,
+   "avg_net": -0.03,
+   "median_net": -0.35,
+   "profit_factor_net": 0.96,
+   "max_drawdown_net": 118.42,
+   "total_net": -121.8,
+   "avg_bars": 11.9,
+   "ci": [
+    -0.09,
+    0.03
+   ],
+   "long_ratio": 52.9,
+   "symbols": 13,
+   "symbols_with_trades": 13,
+   "bars_total": 89327,
+   "first": "1971-01-04",
+   "buy_hold_median": -7.4,
+   "label": "外汇"
+  },
+  "futures": {
+   "trades": 5135,
+   "closed": 5126,
+   "win_rate": 28.62,
+   "avg_gross": 0.28,
+   "avg_net": 0.24,
+   "median_net": -0.95,
+   "profit_factor_net": 1.13,
+   "max_drawdown_net": 81.81,
+   "total_net": 1229.8,
+   "avg_bars": 11.8,
+   "ci": [
+    0.09,
+    0.4
+   ],
+   "long_ratio": 60.3,
+   "symbols": 17,
+   "symbols_with_trades": 17,
+   "bars_total": 106029,
+   "first": "2000-01-03",
+   "buy_hold_median": 234.3,
+   "label": "期货"
+  }
+ }
+}

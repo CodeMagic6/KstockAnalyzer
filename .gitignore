@@ -9,6 +9,8 @@ journal/out/
 journal/*.jsonl
 journal/alert-state.json
 cache/
+# 验证报告的逐笔明细太大（上万行），只提交汇总、单标的表与 HTML
+reports/validation_trades.csv
 # 界面「设置」保存的本地覆盖项（可能含 SMTP 授权码与 API Key）
 config/local.yaml
 config/local.yaml.bak

@@ -9,8 +9,22 @@ import pandas as pd
 import pytest
 
 from kstock.adapters import yahoo
-from kstock.adapters.yahoo import _parse_payload, continuous_open
+from kstock.adapters.yahoo import _build_url, _parse_payload, continuous_open
 from kstock.core.models import DataUnavailable
+
+
+def test_full_history_url_uses_period_range() -> None:
+    """全历史必须走 period1/period2：range=max 会被降级成月线，拿不到完整日线。"""
+    url = _build_url("NVDA", "1d", full=True)
+    assert "period1=0" in url and "period2=9999999999" in url and "interval=1d" in url
+    assert "range=" not in url
+    # 常规模式仍按 range 取近端行情
+    assert "range=3y" in _build_url("NVDA", "1d", full=False)
+
+
+def test_full_history_rejects_minute_timeframes() -> None:
+    with pytest.raises(DataUnavailable):
+        _build_url("NVDA", "1h", full=True)
 
 
 def _payload(opens: list[float], closes: list[float], highs=None, lows=None) -> dict:

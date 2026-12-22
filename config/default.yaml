@@ -59,6 +59,15 @@ scan:
     # 潜在反转：等止跌再进，止损放宽一点、目标不追太远
     reversal: {sl_atr: 2.0, tp_atr: 3.0, score_bonus: 0}
 
+  # 回测成本（单边，基点，1bp = 0.01%）：手续费 + 滑点合计，按资产类别分档。
+  # 只影响「净收益」统计（avg_net / profit_factor_net / max_drawdown_net），不改出场判定；
+  # 一笔单买卖各收一次。填 0 = 毛利口径
+  cost_bps:
+    equity: 5      # 美股：佣金近乎为零，主要是点差与滑点
+    futures: 2     # 期货：手续费最低、流动性好
+    forex: 1.5     # 外汇：主流货币对点差
+    crypto: 10     # 加密：交易所手续费 + 明显滑点
+
 # 周期档案：年线一根柱子=一年，历史样本太少，改用更短的均线窗口
 timeframe_profiles:
   1y:

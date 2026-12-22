@@ -34,9 +34,40 @@ _MAPPING: dict[str, tuple[str, str]] = {
     "1y": ("max", "1mo"),  # 先取月线再重采样为年线
 }
 
+# 全历史模式的周期 -> interval。range=max 会被 Yahoo 静默降级成月线
+# （实测 NVDA 只剩 336 根、AAPL 170 根），所以全历史必须显式给 period1/period2。
+FULL_INTERVAL: dict[str, str] = {"1d": "1d", "1wk": "1wk", "1mo": "1mo"}
+FULL_PERIOD = (0, 9999999999)
+
 
 def supports(timeframe: str) -> bool:
     return timeframe in _MAPPING
+
+
+def supports_full(timeframe: str) -> bool:
+    return timeframe in FULL_INTERVAL
+
+
+def _build_url(symbol: str, timeframe: str, full: bool) -> str:
+    """拼 chart API 地址：默认按 range 取近端行情，full 走全历史区间。"""
+    quoted = urllib.parse.quote(symbol)
+    if full:
+        interval = FULL_INTERVAL.get(timeframe)
+        if interval is None:
+            raise DataUnavailable(
+                f"全历史模式只支持 {sorted(FULL_INTERVAL)}，当前 {timeframe}", kind="unsupported"
+            )
+        start, end = FULL_PERIOD
+        return (
+            f"{_BASE_URL}{quoted}"
+            f"?period1={start}&period2={end}&interval={interval}&includePrePost=false"
+        )
+    if timeframe not in _MAPPING:
+        raise DataUnavailable(
+            f"Yahoo 不支持周期 {timeframe}，可选: {sorted(_MAPPING)}", kind="unsupported"
+        )
+    range_, interval = _MAPPING[timeframe]
+    return f"{_BASE_URL}{quoted}?range={range_}&interval={interval}&includePrePost=false"
 
 
 def fetch_chart(
@@ -45,23 +76,18 @@ def fetch_chart(
     retries: int = 4,
     backoff_seconds: float = 1.5,
     timeout: int = 20,
+    full: bool = False,
 ) -> pd.DataFrame:
     """按周期拉取行情；限流/5xx/网络抖动按指数退避重试，其它错误直接抛。
+
+    ``full=True`` 时改用 period1/period2 取该标的的全部历史（只支持日/周/月线），
+    用于「全历史验证」这类一次取足、不做增量更新的场景。
 
     错误都带 kind（见 DataUnavailable）：只有 rate_limit / upstream / network 会重试，
     代码失效（not_found）或解析不了（parse）重试也没用，直接抛给上层记进 errors。
     限流时优先按响应的 Retry-After 等待，避免越重试越被封。
     """
-    if timeframe not in _MAPPING:
-        raise DataUnavailable(
-            f"Yahoo 不支持周期 {timeframe}，可选: {sorted(_MAPPING)}", kind="unsupported"
-        )
-
-    range_, interval = _MAPPING[timeframe]
-    url = (
-        f"{_BASE_URL}{urllib.parse.quote(symbol)}"
-        f"?range={range_}&interval={interval}&includePrePost=false"
-    )
+    url = _build_url(symbol, timeframe, full)
 
     for attempt in range(retries):
         delay = min(MAX_BACKOFF_SECONDS, backoff_seconds * (2**attempt))
