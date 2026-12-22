@@ -19,7 +19,14 @@ from pydantic import BaseModel
 from ..adapters import get_adapter
 from ..alerts import build_notifier
 from ..backtest import warmup_bars
-from ..config import load_config, scan_params, score_weights, timeframe_params
+from ..config import (
+    load_config,
+    save_settings,
+    scan_params,
+    score_weights,
+    settings_view,
+    timeframe_params,
+)
 from ..core.catalog import available_markets, load_instruments
 from ..core.models import DataUnavailable, Instrument, Signal
 from ..core.universe_source import DYNAMIC_MARKETS, describe_dynamic, lookup_instrument
@@ -74,6 +81,15 @@ class BacktestRequest(BaseModel):
     step: int = 1
     offset: int = 0
     slice_size: int = 0
+
+
+class SettingsRequest(BaseModel):
+    """界面设置：只收白名单字段，写入 config/local.yaml。"""
+
+    scan: dict[str, Any] | None = None
+    alerts: dict[str, Any] | None = None
+    llm: dict[str, Any] | None = None
+    universe: dict[str, list[str]] | None = None
 
 
 class ReviewRequest(BaseModel):
@@ -167,6 +183,25 @@ def create_app(config_path: str | None = None) -> FastAPI:
             ],
             "default_timeframe": str(params["timeframe"]),
             "default_min_score": float(params["min_score"]),
+        }
+
+    @app.get("/api/settings")
+    def get_settings() -> dict[str, Any]:
+        """界面「设置」用：返回可编辑项的当前值（密钥只给「是否已填」）。"""
+        return settings_view(config)
+
+    @app.post("/api/settings")
+    def post_settings(body: SettingsRequest) -> dict[str, Any]:
+        """保存设置到 config/local.yaml；配置在服务重启后生效。"""
+        payload = {key: value for key, value in body.model_dump().items() if value is not None}
+        try:
+            path = save_settings(payload)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {
+            "saved": True,
+            "path": str(path),
+            "message": "已保存到 config/local.yaml，重启服务后生效",
         }
 
     @app.post("/api/scan")

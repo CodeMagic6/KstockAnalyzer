@@ -9,3 +9,5 @@ journal/out/
 journal/*.jsonl
 journal/alert-state.json
 cache/
+# 界面「设置」保存的本地覆盖项（可能含 SMTP 授权码与 API Key）
+config/local.yaml

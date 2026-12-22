@@ -52,26 +52,43 @@
     <button id="btnJournal">信号账本</button>
     <button id="btnAlerts">告警</button>
     <button id="btnBacktest">回测</button>
+    <button id="btnSettings">设置</button>
     <div class="progress-wrap"><div id="progressBar"></div></div>
     <span id="scanMeta" class="muted"></span>
   </section>
 
   <section class="screenbar">
-    <span class="sb-label">条件筛选</span>
-    <input id="screenExpr" type="text" spellcheck="false"
-           placeholder='例如：kdj_k < 30 and volume_ratio > 2 and low20_break == 1' />
-    <button id="btnScreen" class="primary">筛选</button>
-    <button id="btnScreenClear">清除</button>
-    <select id="screenPreset">
-      <option value="">常用条件…</option>
-      <option value='kdj_k &lt; 30 and volume_ratio &gt; 2 and low20_break == 1'>超跌放量破新低</option>
-      <option value='volume_ratio &gt; 2 and high20_break == 1 and phase == "breakout"'>放量突破（起点）</option>
-      <option value='adx &gt; 30 and rsi &gt; 40 and rsi &lt; 55 and chg_5 &lt; 0'>强趋势回踩</option>
-      <option value='dist_low52 &lt; 5 and low20_break == 1'>接近 52 周新低</option>
-      <option value='phase == "base" and kdj_j &lt; 20'>箱体 + KDJ 超卖</option>
-    </select>
-    <button id="btnFields" class="ghost">字段说明</button>
-    <span id="screenMeta" class="muted"></span>
+    <div class="sb-row">
+      <span class="sb-label">条件筛选</span>
+      <div class="sb-field">
+        <input id="condField" type="text" spellcheck="false" autocomplete="off"
+               placeholder="字段，输入 k 试试" />
+        <div id="fieldSuggest" class="suggest hidden"></div>
+      </div>
+      <select id="condOp">
+        <option value="&gt;">&gt;</option>
+        <option value="&gt;=">&ge;</option>
+        <option value="&lt;">&lt;</option>
+        <option value="&lt;=">&le;</option>
+        <option value="==">==</option>
+        <option value="!=">!=</option>
+      </select>
+      <input id="condValue" type="text" spellcheck="false" placeholder="数值，如 30" />
+      <button id="btnAddCond" class="primary">添加</button>
+      <select id="screenPreset">
+        <option value="">常用条件…</option>
+        <option value='kdj_k|&lt;|30,volume_ratio|&gt;|2,low20_break|==|1'>超跌放量破新低</option>
+        <option value='volume_ratio|&gt;|2,high20_break|==|1,phase|==|"breakout"'>放量突破（起点）</option>
+        <option value='adx|&gt;|30,rsi|&gt;|40,rsi|&lt;|55,chg_5|&lt;|0'>强趋势回踩</option>
+        <option value='dist_low52|&lt;|5,low20_break|==|1'>接近 52 周新低</option>
+        <option value='phase|==|"base",kdj_j|&lt;|20'>箱体 + KDJ 超卖</option>
+      </select>
+      <button id="btnScreen" class="primary">筛选</button>
+      <button id="btnScreenClear">清除</button>
+      <button id="btnFields" class="ghost">字段说明</button>
+      <span id="screenMeta" class="muted"></span>
+    </div>
+    <div id="condChips" class="chips"></div>
   </section>
 
   <main>
@@ -221,9 +238,9 @@
       <span id="alertMeta" class="muted"></span>
     </div>
     <p class="muted">
-      配置写在 <code>config/default.yaml</code> 的 <code>alerts</code> 段（smtp_host / username / password / to_addrs），
-      改完重启服务生效；密码可改用环境变量 <code>KSTOCK_SMTP_PASSWORD</code>。
-      开启 <code>enabled: true</code> 后，每次扫描完成会自动推送达标的新信号，同一标的同方向在去重窗口内只推一次。
+      配置在工具栏「设置 → 告警推送」里填（保存到 config/local.yaml），改完重启服务生效；
+      授权码也可用环境变量 <code>KSTOCK_SMTP_PASSWORD</code>。
+      开启后每次扫描完成会自动推送达标的新信号，同一标的同方向在去重窗口内只推一次。
     </p>
   </dialog>
 
@@ -236,7 +253,8 @@
     <div id="reviewBody" class="review-body">—</div>
     <p class="muted">
       模型只解释信号与排雷，分数、方向、止损止盈仍由规则引擎决定。
-      配置见 <code>config/default.yaml</code> 的 <code>llm</code> 段，密钥也可用环境变量 <code>KSTOCK_LLM_API_KEY</code>。
+      配置在工具栏「设置 → AI 复核」里填（保存到 config/local.yaml），重启服务生效；
+      密钥也可用环境变量 <code>KSTOCK_LLM_API_KEY</code>。
     </p>
   </dialog>
 
@@ -303,6 +321,87 @@
       与看盘同一套规则：第 i 根收盘出信号、第 i+1 根开盘入场，止损止盈按 ATR 倍数，
       同一根 K 线双触按先止损计；回测不含手续费与滑点，只用来验证规则本身。
     </p>
+  </dialog>
+
+  <dialog id="settingsDialog" class="fields-dialog settings-dialog">
+    <div class="fd-head">
+      <h2>设置</h2>
+      <button id="btnCloseSettings" class="ghost">关闭</button>
+    </div>
+    <div class="settings-body">
+      <div id="settingsStatus" class="alert-status">加载中…</div>
+
+      <fieldset>
+        <legend>扫描</legend>
+        <div class="set-grid">
+          <label>默认周期 <select id="setTimeframe"></select></label>
+          <label>回看根数 <input id="setLookback" type="number" min="120" max="2000" step="10" /></label>
+          <label>最低分 <input id="setMinScore" type="number" min="0" max="100" step="1" /></label>
+          <label>并发数 <input id="setMaxWorkers" type="number" min="1" max="16" step="1" /></label>
+          <label>请求间隔(秒) <input id="setInterval" type="number" min="0" max="5" step="0.1" /></label>
+          <label>止损 ATR 倍数 <input id="setSlAtr" type="number" min="0.3" max="10" step="0.1" /></label>
+          <label>止盈 ATR 倍数 <input id="setTpAtr" type="number" min="0.3" max="20" step="0.1" /></label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>波段阶段</legend>
+        <div class="set-grid">
+          <label>箱体窗口(根) <input id="setBaseWindow" type="number" min="20" max="300" step="5" /></label>
+          <label>箱体振幅上限 <input id="setBaseRange" type="number" min="0.01" max="1" step="0.01" /></label>
+          <label>箱体 ATR 倍数 <input id="setBaseAtrMult" type="number" min="1" max="50" step="0.5" /></label>
+          <label>突破回看(根) <input id="setBreakoutRecent" type="number" min="1" max="30" step="1" /></label>
+          <label>延伸 ATR 倍数 <input id="setExtendedAtr" type="number" min="1" max="30" step="0.5" /></label>
+          <label>RSI 极值 <input id="setExtendedRsi" type="number" min="50" max="95" step="1" /></label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>告警推送</legend>
+        <div class="set-grid">
+          <label class="check"><input id="setAlertsEnabled" type="checkbox" /> 扫描完自动推送</label>
+          <label>推送门槛 <input id="setAlertsMinScore" type="number" min="0" max="100" step="1" /></label>
+          <label>去重(小时) <input id="setAlertsDedupe" type="number" min="1" max="168" step="1" /></label>
+          <label>单封上限 <input id="setAlertsMax" type="number" min="1" max="100" step="1" /></label>
+          <label class="check"><input id="setEmailEnabled" type="checkbox" /> 启用邮件</label>
+          <label>SMTP 主机 <input id="setSmtpHost" type="text" placeholder="smtp.qq.com" /></label>
+          <label>端口 <input id="setSmtpPort" type="number" min="1" max="65535" step="1" /></label>
+          <label class="check"><input id="setSmtpSsl" type="checkbox" /> SSL（465 端口）</label>
+          <label class="check"><input id="setSmtpStarttls" type="checkbox" /> STARTTLS（587）</label>
+          <label>账号 <input id="setSmtpUser" type="text" /></label>
+          <label>授权码 <input id="setSmtpPass" type="password" placeholder="留空表示不修改" /></label>
+          <label>发件地址 <input id="setSmtpFrom" type="text" placeholder="留空用账号" /></label>
+          <label class="wide">收件人 <input id="setSmtpTo" type="text" placeholder="多个用逗号分隔" /></label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>AI 复核</legend>
+        <div class="set-grid">
+          <label class="check"><input id="setLlmEnabled" type="checkbox" /> 启用</label>
+          <label>服务地址 <input id="setLlmBase" type="text" placeholder="https://api.openai.com/v1" /></label>
+          <label>模型 <input id="setLlmModel" type="text" /></label>
+          <label>温度 <input id="setLlmTemp" type="number" min="0" max="2" step="0.1" /></label>
+          <label>最大 token <input id="setLlmMaxTokens" type="number" min="100" max="4000" step="50" /></label>
+          <label>代理 <input id="setLlmProxy" type="text" placeholder="如 http://127.0.0.1:7890" /></label>
+          <label class="wide">API Key <input id="setLlmKey" type="password" placeholder="留空表示不修改" /></label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>核心标的池（每行：代码 名称，名称可省略）</legend>
+        <div class="set-universe">
+          <label>美股<textarea id="setUniUs" rows="5" spellcheck="false"></textarea></label>
+          <label>商品期货<textarea id="setUniFutures" rows="5" spellcheck="false"></textarea></label>
+          <label>外汇<textarea id="setUniForex" rows="5" spellcheck="false"></textarea></label>
+          <label>加密<textarea id="setUniCrypto" rows="5" spellcheck="false"></textarea></label>
+        </div>
+      </fieldset>
+    </div>
+    <div class="settings-foot">
+      <button id="btnSaveSettings" class="primary">保存设置</button>
+      <span id="settingsMeta" class="muted"></span>
+    </div>
   </dialog>
 
   <script src="/static/app.js"></script>

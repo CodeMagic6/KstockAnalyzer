@@ -42,12 +42,16 @@ const state = {
   chartTimeframe: 'auto',
   // 每个「市场|周期」的扫描结果缓存，切回来不用重扫
   jobCache: new Map(),
-  // 条件筛选：expression 为空表示未筛选
-  screen: { expression: '', symbols: null },
+  // 条件筛选：expression 为条件方块拼出来的表达式，symbols 为命中集合
+  screen: { expression: '', symbols: null, conds: [] },
+  // 筛选字段清单（/api/fields），用于输入框的智能提示
+  fields: [],
   // T+N 表现跟踪：data 为 /api/tracking 结果，horizon 为当前持有期
   track: { data: null, horizon: 5, group: 'phase_label', scope: 'all' },
   // 策略回测：job 为最近一次任务，result 为完成后解析出的统计
   bt: { job: null, timer: null, result: null },
+  // 设置弹窗数据（/api/settings）
+  settings: null,
 };
 
 const el = (id) => document.getElementById(id);
@@ -189,7 +193,8 @@ class KChart {
     const y = event.offsetY;
 
     if (this.drag) {
-      const shift = (this.drag.x - x) / this.geo.barW;
+      // 桌面端习惯：按住往右拖 = 图表内容右移，露出更早的历史 K 线
+      const shift = (x - this.drag.x) / this.geo.barW;
       this.view.offset = Math.round(this.drag.offset + shift);
       this.clampView();
       this.draw();
@@ -331,7 +336,7 @@ class KChart {
     ctx.clip();
 
     // 主图：按工具栏选择的图表类型绘制（蜡烛 / 美国线 / 收盘线）
-    const bodyW = Math.max(1, barW * 0.66);
+    const bodyW = Math.max(this.type === 'candle' ? 2 : 1, barW * 0.66);
     if (this.type === 'candle') {
       slice.forEach((b, offset) => {
         const index = start + offset;
@@ -346,7 +351,10 @@ class KChart {
         ctx.stroke();
         const top = yPrice(Math.max(b.o, b.c));
         const bottom = yPrice(Math.min(b.o, b.c));
-        ctx.fillRect(x - bodyW / 2, top, bodyW, Math.max(1, bottom - top));
+        // 外汇这类低波动品种单根实体常常不到 1px，画出来跟美国线没差别；
+        // 给实体兜一个 2px 最小高度（上下居中），保证蜡烛图一眼能认出来
+        const bodyH = Math.max(2, bottom - top);
+        ctx.fillRect(x - bodyW / 2, top - (bodyH - (bottom - top)) / 2, bodyW, bodyH);
       });
     } else if (this.type === 'ohlc') {
       // 美国线：竖线表示高低，左横线开、右横线收
@@ -874,8 +882,92 @@ function onScopeChange() {
 
 /* ------------------------------ 条件筛选 ------------------------------ */
 
+// 条件方块：每个 {field, op, value} 加起来就是「字段 关系 数值 and ...」
+function condExpression() {
+  return state.screen.conds.map((c) => `${c.field} ${c.op} ${c.value}`).join(' and ');
+}
+
+function fieldNames() {
+  return (state.fields || []).map((f) => f.name);
+}
+
+function renderChips() {
+  const box = el('condChips');
+  box.innerHTML = '';
+  state.screen.conds.forEach((cond, index) => {
+    const chip = document.createElement('span');
+    chip.className = 'chip';
+    chip.innerHTML = `<span>${cond.field} ${cond.op} ${cond.display}</span><i data-index="${index}" title="删除">×</i>`;
+    chip.querySelector('i').addEventListener('click', () => {
+      state.screen.conds.splice(index, 1);
+      renderChips();
+      if (state.screen.conds.length) runScreen();
+      else clearScreen();
+    });
+    box.appendChild(chip);
+  });
+}
+
+function pickField(name) {
+  el('condField').value = name;
+  el('fieldSuggest').classList.add('hidden');
+  el('condValue').focus();
+}
+
+function renderSuggest() {
+  const box = el('fieldSuggest');
+  const token = el('condField').value.trim().toLowerCase();
+  const items = (state.fields || [])
+    .filter((f) => !token || f.name.includes(token))
+    .slice(0, 8);
+  if (!items.length) {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return;
+  }
+  box.innerHTML = items
+    .map((f) => `<div class="suggest-item" data-name="${f.name}"><b>${f.name}</b><span>${f.desc}</span></div>`)
+    .join('');
+  box.classList.remove('hidden');
+  box.querySelectorAll('.suggest-item').forEach((node) => {
+    // mousedown 早于 blur，先选中再让输入框失焦
+    node.addEventListener('mousedown', (event) => {
+      event.preventDefault();
+      pickField(node.dataset.name);
+    });
+  });
+}
+
+function addCondition() {
+  const field = el('condField').value.trim();
+  const op = el('condOp').value;
+  const raw = el('condValue').value.trim();
+  if (!field) {
+    toast('先选一个字段，可以直接输入 k 从提示里挑');
+    return;
+  }
+  if (!fieldNames().includes(field)) {
+    toast(`没有这个字段：${field}，点「字段说明」看全部可用字段`);
+    return;
+  }
+  if (!raw) {
+    toast('填一个数值再添加');
+    return;
+  }
+  // 数字按数值比较；文字（如 phase 的 breakout）自动加引号
+  const isNumber = /^-?\d+(\.\d+)?$/.test(raw);
+  const value = isNumber ? raw : `"${raw.replace(/"/g, '')}"`;
+  state.screen.conds.push({ field, op, value, display: raw });
+  el('condField').value = '';
+  el('condValue').value = '';
+  el('fieldSuggest').classList.add('hidden');
+  renderChips();
+  el('condField').focus();
+}
+
 async function runScreen() {
-  const expression = el('screenExpr').value.trim();
+  const expression = condExpression();
+  state.screen.expression = expression;
   if (!expression) {
     clearScreen();
     return;
@@ -889,7 +981,7 @@ async function runScreen() {
       method: 'POST',
       body: JSON.stringify({ expression }),
     });
-    state.screen = { expression, symbols: new Set(result.symbols) };
+    state.screen.symbols = new Set(result.symbols);
     el('screenMeta').textContent = `命中 ${result.count} 条`;
     renderTable(state.job.signals || []);
   } catch (err) {
@@ -898,17 +990,24 @@ async function runScreen() {
 }
 
 function clearScreen() {
-  state.screen = { expression: '', symbols: null };
-  el('screenExpr').value = '';
+  state.screen = { expression: '', symbols: null, conds: [] };
+  renderChips();
   el('screenMeta').textContent = '';
   renderTable((state.job && state.job.signals) || []);
+}
+
+async function loadFields() {
+  if (state.fields && state.fields.length) return state.fields;
+  const { fields } = await api('/api/fields');
+  state.fields = fields;
+  return fields;
 }
 
 async function openFields() {
   const dialog = el('fieldsDialog');
   if (!dialog.dataset.loaded) {
     try {
-      const { fields } = await api('/api/fields');
+      const fields = await loadFields();
       const tbody = el('fieldsTable').querySelector('tbody');
       tbody.innerHTML = fields
         .map((f) => `<tr><td><code>${f.name}</code></td><td>${f.desc}</td></tr>`)
@@ -1359,6 +1458,173 @@ function renderBtTrades(result) {
   });
 }
 
+/* ------------------------------ 设置 ------------------------------ */
+
+function numValue(id) {
+  const raw = el(id).value.trim();
+  if (raw === '') return null;
+  const value = Number(raw);
+  return Number.isNaN(value) ? null : value;
+}
+
+function linesValue(id) {
+  return el(id)
+    .value.split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+function fillSettings(data) {
+  state.settings = data;
+  const scan = data.scan || {};
+  const alerts = data.alerts || {};
+  const email = alerts.email || {};
+  const llm = data.llm || {};
+  const universe = data.universe || {};
+
+  const tfSelect = el('setTimeframe');
+  if (!tfSelect.options.length && state.meta) {
+    state.meta.timeframes.forEach((tf) => {
+      const option = document.createElement('option');
+      option.value = tf.key;
+      option.textContent = tf.label;
+      tfSelect.appendChild(option);
+    });
+  }
+  tfSelect.value = scan.timeframe || '1d';
+
+  el('setLookback').value = scan.lookback ?? 320;
+  el('setMinScore').value = scan.min_score ?? 60;
+  el('setMaxWorkers').value = scan.max_workers ?? 4;
+  el('setInterval').value = scan.request_interval ?? 0.8;
+  el('setSlAtr').value = scan.sl_atr ?? 1.5;
+  el('setTpAtr').value = scan.tp_atr ?? 2.5;
+  el('setBaseWindow').value = scan.base_window ?? 60;
+  el('setBaseRange').value = scan.base_range_pct ?? 0.12;
+  el('setBaseAtrMult').value = scan.base_atr_mult ?? 12;
+  el('setBreakoutRecent').value = scan.breakout_recent ?? 5;
+  el('setExtendedAtr').value = scan.extended_atr ?? 6;
+  el('setExtendedRsi').value = scan.extended_rsi ?? 78;
+
+  el('setAlertsEnabled').checked = !!alerts.enabled;
+  el('setAlertsMinScore').value = alerts.min_score ?? 70;
+  el('setAlertsDedupe').value = alerts.dedupe_hours ?? 12;
+  el('setAlertsMax').value = alerts.max_per_message ?? 20;
+
+  el('setEmailEnabled').checked = !!email.enabled;
+  el('setSmtpHost').value = email.smtp_host || '';
+  el('setSmtpPort').value = email.smtp_port ?? 465;
+  el('setSmtpSsl').checked = !!email.use_ssl;
+  el('setSmtpStarttls').checked = !!email.starttls;
+  el('setSmtpUser').value = email.username || '';
+  el('setSmtpFrom').value = email.from_addr || '';
+  el('setSmtpTo').value = (email.to_addrs || []).join(', ');
+  el('setSmtpPass').value = '';
+  el('setSmtpPass').placeholder = email.has_password ? '已设置，留空不修改' : '未设置，填授权码';
+
+  el('setLlmEnabled').checked = !!llm.enabled;
+  el('setLlmBase').value = llm.base_url || '';
+  el('setLlmModel').value = llm.model || '';
+  el('setLlmTemp').value = llm.temperature ?? 0.2;
+  el('setLlmMaxTokens').value = llm.max_tokens ?? 700;
+  el('setLlmProxy').value = llm.proxy || '';
+  el('setLlmKey').value = '';
+  el('setLlmKey').placeholder = llm.has_api_key ? '已设置，留空不修改' : '未设置，填 API Key';
+
+  el('setUniUs').value = (universe.us || []).join('\n');
+  el('setUniFutures').value = (universe.futures || []).join('\n');
+  el('setUniForex').value = (universe.forex || []).join('\n');
+  el('setUniCrypto').value = (universe.crypto || []).join('\n');
+
+  el('settingsStatus').innerHTML =
+    `保存位置 <b>${data.config_path}</b><br>` +
+    '改完点「保存设置」，<b>重启服务</b>后生效（关掉启动窗口，重新运行 start_web.ps1）。';
+}
+
+function collectSettings() {
+  const email = {
+    enabled: el('setEmailEnabled').checked,
+    smtp_host: el('setSmtpHost').value.trim(),
+    smtp_port: numValue('setSmtpPort'),
+    use_ssl: el('setSmtpSsl').checked,
+    starttls: el('setSmtpStarttls').checked,
+    username: el('setSmtpUser').value.trim(),
+    from_addr: el('setSmtpFrom').value.trim(),
+    to_addrs: el('setSmtpTo')
+      .value.split(',')
+      .map((part) => part.trim())
+      .filter(Boolean),
+    password: el('setSmtpPass').value,
+  };
+  return {
+    scan: {
+      timeframe: el('setTimeframe').value,
+      lookback: numValue('setLookback'),
+      min_score: numValue('setMinScore'),
+      max_workers: numValue('setMaxWorkers'),
+      request_interval: numValue('setInterval'),
+      sl_atr: numValue('setSlAtr'),
+      tp_atr: numValue('setTpAtr'),
+      base_window: numValue('setBaseWindow'),
+      base_range_pct: numValue('setBaseRange'),
+      base_atr_mult: numValue('setBaseAtrMult'),
+      breakout_recent: numValue('setBreakoutRecent'),
+      extended_atr: numValue('setExtendedAtr'),
+      extended_rsi: numValue('setExtendedRsi'),
+    },
+    alerts: {
+      enabled: el('setAlertsEnabled').checked,
+      min_score: numValue('setAlertsMinScore'),
+      dedupe_hours: numValue('setAlertsDedupe'),
+      max_per_message: numValue('setAlertsMax'),
+      email,
+    },
+    llm: {
+      enabled: el('setLlmEnabled').checked,
+      base_url: el('setLlmBase').value.trim(),
+      model: el('setLlmModel').value.trim(),
+      temperature: numValue('setLlmTemp'),
+      max_tokens: numValue('setLlmMaxTokens'),
+      proxy: el('setLlmProxy').value.trim(),
+      api_key: el('setLlmKey').value,
+    },
+    universe: {
+      us: linesValue('setUniUs'),
+      futures: linesValue('setUniFutures'),
+      forex: linesValue('setUniForex'),
+      crypto: linesValue('setUniCrypto'),
+    },
+  };
+}
+
+async function openSettings() {
+  el('settingsStatus').textContent = '加载中…';
+  el('settingsMeta').textContent = '';
+  try {
+    fillSettings(await api('/api/settings'));
+  } catch (err) {
+    el('settingsStatus').textContent = `设置读取失败：${err.message}`;
+  }
+  el('settingsDialog').showModal();
+}
+
+async function saveSettings() {
+  el('btnSaveSettings').disabled = true;
+  el('settingsMeta').textContent = '保存中…';
+  try {
+    const result = await api('/api/settings', {
+      method: 'POST',
+      body: JSON.stringify(collectSettings()),
+    });
+    el('settingsMeta').textContent = result.message;
+    toast(result.message);
+  } catch (err) {
+    el('settingsMeta').textContent = `保存失败：${err.message}`;
+  } finally {
+    el('btnSaveSettings').disabled = false;
+  }
+}
+
 /* ------------------------------ 初始化 ------------------------------ */
 
 let chart = null;
@@ -1413,6 +1679,11 @@ async function init() {
     toast(`加载配置失败：${err.message}`);
   }
 
+  // 筛选字段先拉下来，输入框才能给智能提示
+  try {
+    await loadFields();
+  } catch (err) { /* 字段提示不可用不影响主流程 */ }
+
   el('market').addEventListener('change', (e) => {
     state.market = e.target.value;
     state.sliceIndex = 0;
@@ -1454,14 +1725,36 @@ async function init() {
   // 条件筛选
   el('btnScreen').addEventListener('click', runScreen);
   el('btnScreenClear').addEventListener('click', clearScreen);
-  el('screenExpr').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') runScreen();
+  el('btnAddCond').addEventListener('click', addCondition);
+  el('condField').addEventListener('input', renderSuggest);
+  el('condField').addEventListener('focus', renderSuggest);
+  el('condField').addEventListener('blur', () => el('fieldSuggest').classList.add('hidden'));
+  el('condField').addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      el('fieldSuggest').classList.add('hidden');
+      return;
+    }
+    if (e.key !== 'Enter') return;
+    const typed = el('condField').value.trim();
+    const first = el('fieldSuggest').querySelector('.suggest-item');
+    if (!fieldNames().includes(typed) && first) pickField(first.dataset.name);
+    else el('condValue').focus();
   });
+  el('condValue').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') addCondition();
+  });
+  el('condOp').addEventListener('change', () => el('condValue').focus());
   el('screenPreset').addEventListener('change', (e) => {
-    if (!e.target.value) return;
-    el('screenExpr').value = e.target.value;
-    runScreen();
+    const raw = e.target.value;
     e.target.value = '';
+    if (!raw) return;
+    // 常用条件写成「字段|关系|值」，直接变成几个条件方块
+    state.screen.conds = raw.split(',').map((part) => {
+      const [field, op, value] = part.split('|');
+      return { field, op, value, display: value.replace(/^"|"$/g, '') };
+    });
+    renderChips();
+    runScreen();
   });
   el('btnFields').addEventListener('click', openFields);
   el('btnCloseFields').addEventListener('click', () => el('fieldsDialog').close());
@@ -1475,6 +1768,11 @@ async function init() {
   // AI 复核
   el('btnReview').addEventListener('click', openReview);
   el('btnCloseReview').addEventListener('click', () => el('reviewDialog').close());
+
+  // 设置
+  el('btnSettings').addEventListener('click', openSettings);
+  el('btnCloseSettings').addEventListener('click', () => el('settingsDialog').close());
+  el('btnSaveSettings').addEventListener('click', saveSettings);
 
   // 策略回测
   el('btnBacktest').addEventListener('click', openBacktest);

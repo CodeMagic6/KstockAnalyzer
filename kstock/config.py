@@ -8,6 +8,8 @@ from typing import Any
 import yaml
 
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent.parent / "config" / "default.yaml"
+# 界面「设置」保存的覆盖项：只写这里，不动 default.yaml，方便回滚
+USER_CONFIG_PATH = Path(__file__).resolve().parent.parent / "config" / "local.yaml"
 
 DEFAULTS: dict[str, Any] = {
     "scan": {
@@ -98,13 +100,21 @@ def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any
 
 
 def load_config(path: str | Path | None = None) -> dict[str, Any]:
-    """加载配置。不传 path 时先读内置 default.yaml，再叠加 DEFAULTS 兜底。"""
+    """加载配置。不传 path 时先读内置 default.yaml，再叠加界面保存的 local.yaml。
+
+    local.yaml 是界面「设置」写出来的覆盖项，优先级高于 default.yaml，
+    这样升级默认配置不会覆盖用户填过的 SMTP、密钥与阈值。
+    """
     config = dict(DEFAULTS)
     target = Path(path) if path else DEFAULT_CONFIG_PATH
     if target.exists():
         with open(target, "r", encoding="utf-8") as fh:
             file_config = yaml.safe_load(fh) or {}
         config = _deep_merge(config, file_config)
+    if path is None and USER_CONFIG_PATH.exists():
+        with open(USER_CONFIG_PATH, "r", encoding="utf-8") as fh:
+            user_local = yaml.safe_load(fh) or {}
+        config = _deep_merge(config, user_local)
     if path:
         with open(Path(path), "r", encoding="utf-8") as fh:
             user_config = yaml.safe_load(fh) or {}
@@ -174,3 +184,225 @@ def score_weights(config: dict[str, Any]) -> dict[str, float]:
     weights = {k: float(v) for k, v in weights.items()}
     total = sum(weights.values()) or 1.0
     return {k: v * 100.0 / total for k, v in weights.items()}
+
+
+# ---------------------------------------------------------------- 界面设置
+# 只允许界面改这些字段，其余留在 YAML 里只读，避免把配置写坏
+SETTINGS_SPEC: dict[str, dict[str, Any]] = {
+    "scan": {
+        "timeframe": str,
+        "lookback": int,
+        "min_score": float,
+        "max_workers": int,
+        "request_interval": float,
+        "sl_atr": float,
+        "tp_atr": float,
+        "base_window": int,
+        "base_range_pct": float,
+        "base_atr_mult": float,
+        "breakout_recent": int,
+        "extended_atr": float,
+        "extended_rsi": float,
+    },
+    "alerts": {
+        "enabled": bool,
+        "min_score": float,
+        "dedupe_hours": float,
+        "max_per_message": int,
+    },
+    "llm": {
+        "enabled": bool,
+        "base_url": str,
+        "model": str,
+        "temperature": float,
+        "max_tokens": int,
+        "proxy": str,
+    },
+}
+
+EMAIL_SPEC: dict[str, Any] = {
+    "enabled": bool,
+    "smtp_host": str,
+    "smtp_port": int,
+    "use_ssl": bool,
+    "starttls": bool,
+    "username": str,
+    "from_addr": str,
+    "to_addrs": list,
+}
+
+UNIVERSE_MARKETS: tuple[str, ...] = ("us", "futures", "forex", "crypto")
+# 标的池默认数据源：加密走 ccxt，其余走 yfinance
+DEFAULT_SOURCES: dict[str, str] = {
+    "us": "yfinance",
+    "futures": "yfinance",
+    "forex": "yfinance",
+    "crypto": "ccxt",
+}
+# 密钥类字段：界面留空表示「不修改」，不会被空字符串冲掉
+
+
+def _coerce(value: Any, kind: Any, label: str) -> Any:
+    """把界面传来的字符串转成配置需要的类型。"""
+    if kind is bool:
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, (int, float)):
+            return bool(value)
+        if isinstance(value, str):
+            return value.strip().lower() in ("1", "true", "yes", "on")
+        raise ValueError(f"{label} 需要一个开关值")
+    if kind is int:
+        try:
+            return int(float(value))
+        except (TypeError, ValueError):
+            raise ValueError(f"{label} 需要一个整数") from None
+    if kind is float:
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            raise ValueError(f"{label} 需要一个数字") from None
+    if kind is list:
+        if isinstance(value, str):
+            return [part.strip() for part in value.replace(";", ",").split(",") if part.strip()]
+        if isinstance(value, (list, tuple)):
+            return [str(part).strip() for part in value if str(part).strip()]
+        raise ValueError(f"{label} 需要一个列表")
+    return str(value).strip()
+
+
+def _parse_universe_lines(lines: Any) -> list[dict[str, str]]:
+    """把「代码 名称」这类行解析成标的行；名称可以省略。"""
+    rows: list[dict[str, str]] = []
+    for raw in lines or []:
+        text = str(raw).strip()
+        if not text or text.startswith("#"):
+            continue
+        parts = text.split(None, 1)
+        symbol = parts[0].strip()
+        name = parts[1].strip() if len(parts) > 1 else symbol
+        if symbol:
+            rows.append({"symbol": symbol, "name": name or symbol})
+    return rows
+
+
+def _section_view(config: dict[str, Any], section: str, spec: dict[str, Any]) -> dict[str, Any]:
+    current = config.get(section) or {}
+    default = DEFAULTS[section]
+    return {key: current.get(key, default.get(key)) for key in spec}
+
+
+def settings_view(config: dict[str, Any]) -> dict[str, Any]:
+    """界面「设置」需要的当前值；密钥只告诉有没有填，不返回明文。"""
+    email = dict((config.get("alerts") or {}).get("email") or {})
+    email_view = {key: email.get(key, DEFAULTS["alerts"]["email"].get(key)) for key in EMAIL_SPEC}
+    email_view["password"] = ""
+    email_view["has_password"] = bool(email.get("password"))
+
+    llm = dict(config.get("llm") or {})
+    llm_view = _section_view(config, "llm", SETTINGS_SPEC["llm"])
+    llm_view["api_key"] = ""
+    llm_view["has_api_key"] = bool(llm.get("api_key"))
+
+    configured = config.get("universe") or {}
+    universe: dict[str, list[str]] = {}
+    for market in UNIVERSE_MARKETS:
+        lines: list[str] = []
+        for item in configured.get(market) or []:
+            symbol = str(item.get("symbol") or "").strip()
+            if not symbol:
+                continue
+            name = str(item.get("name") or "").strip()
+            lines.append(f"{symbol} {name}".strip() if name and name != symbol else symbol)
+        universe[market] = lines
+
+    return {
+        "scan": _section_view(config, "scan", SETTINGS_SPEC["scan"]),
+        "alerts": {**_section_view(config, "alerts", SETTINGS_SPEC["alerts"]), "email": email_view},
+        "llm": llm_view,
+        "universe": universe,
+        "config_path": str(USER_CONFIG_PATH),
+        "restart_required": True,
+    }
+
+
+def save_settings(payload: dict[str, Any]) -> Path:
+    """把界面设置合并写进 config/local.yaml（只收白名单字段）。"""
+    clean: dict[str, Any] = {}
+    for section, spec in SETTINGS_SPEC.items():
+        values = payload.get(section) or {}
+        if not isinstance(values, dict):
+            raise ValueError(f"{section} 需要是一个对象")
+        out: dict[str, Any] = {}
+        for key, kind in spec.items():
+            if key not in values:
+                continue
+            value = values[key]
+            if value is None:
+                continue
+            # 数字/开关/列表收到空字符串时视为「没填」，字符串则允许清空
+            if isinstance(value, str) and not value.strip() and kind in (int, float, bool, list):
+                continue
+            out[key] = _coerce(value, kind, key)
+        if out:
+            clean[section] = out
+
+    alerts = payload.get("alerts") or {}
+    email_values = alerts.get("email") if isinstance(alerts, dict) else None
+    if isinstance(email_values, dict):
+        email_out: dict[str, Any] = {}
+        for key, kind in EMAIL_SPEC.items():
+            if key not in email_values:
+                continue
+            value = email_values[key]
+            if value is None:
+                continue
+            if isinstance(value, str) and not value.strip() and kind in (int, float, bool, list):
+                continue
+            email_out[key] = _coerce(value, kind, f"email.{key}")
+        if email_out:
+            clean.setdefault("alerts", {})["email"] = email_out
+
+    # 密钥单独处理：留空 = 保持原值
+    llm_values = payload.get("llm") or {}
+    api_key = llm_values.get("api_key") if isinstance(llm_values, dict) else None
+    if isinstance(api_key, str) and api_key.strip():
+        clean.setdefault("llm", {})["api_key"] = api_key.strip()
+    password = email_values.get("password") if isinstance(email_values, dict) else None
+    if isinstance(password, str) and password.strip():
+        clean.setdefault("alerts", {}).setdefault("email", {})["password"] = password.strip()
+
+    universe = payload.get("universe")
+    if isinstance(universe, dict) and universe:
+        existing = (load_config().get("universe") or {})
+        universe_out: dict[str, Any] = {}
+        for market, lines in universe.items():
+            if market not in UNIVERSE_MARKETS:
+                raise ValueError(f"未知市场分组: {market}")
+            sources = {
+                str(item.get("symbol")): str(item.get("source") or DEFAULT_SOURCES.get(market, "yfinance"))
+                for item in existing.get(market) or []
+                if item.get("symbol")
+            }
+            universe_out[market] = [
+                {
+                    "symbol": row["symbol"],
+                    "name": row["name"],
+                    "source": sources.get(row["symbol"], DEFAULT_SOURCES.get(market, "yfinance")),
+                }
+                for row in _parse_universe_lines(lines)
+            ]
+        clean["universe"] = universe_out
+
+    if not clean:
+        raise ValueError("没有要保存的设置")
+
+    existing_local: dict[str, Any] = {}
+    if USER_CONFIG_PATH.exists():
+        with open(USER_CONFIG_PATH, "r", encoding="utf-8") as fh:
+            existing_local = yaml.safe_load(fh) or {}
+    merged = _deep_merge(existing_local, clean)
+    USER_CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with open(USER_CONFIG_PATH, "w", encoding="utf-8") as fh:
+        yaml.safe_dump(merged, fh, allow_unicode=True, sort_keys=False)
+    return USER_CONFIG_PATH
