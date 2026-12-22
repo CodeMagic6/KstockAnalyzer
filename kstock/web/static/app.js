@@ -1,10 +1,10 @@
-/* KStock 看盘前端：无第三方依赖，K 线为 canvas 自绘。 */
+﻿/* KStock 看盘前端：无第三方依赖，K 线为 canvas 自绘。 */
 
 const MARKET_LABEL = { us: '美股', futures: '期货', forex: '外汇', crypto: '加密' };
 const DIR_LABEL = { long: '做多', short: '做空', none: '观望' };
 const REGIME_LABEL = { trend_up: '上升趋势', trend_down: '下降趋势', range: '震荡', high_vol: '高波动' };
 const PHASE_LABEL = { base: '箱体整理', breakout: '突破初期', trend: '趋势中段', extended: '趋势末段', none: '—' };
-const DIR_COLOR = { long: '#26a69a', short: '#ef5350', none: '#7c8798' };
+const DIR_COLOR = { long: '#26a69a', short: '#ef5350', none: '#8a8f98' };
 const CHART_TYPES = ['candle', 'ohlc', 'line'];
 // 账本里存的是资产类别，界面市场分组的 key 与之不同，单独映射
 const ASSET_LABEL = { equity: '美股', futures: '期货', forex: '外汇', crypto: '加密' };
@@ -222,14 +222,14 @@ class KChart {
     const change = prev ? ((bar.c - prev.c) / prev.c) * 100 : 0;
     const color = bar.c >= bar.o ? 'up' : 'down';
     const ind = this.data.indicators || {};
-    const rows = [`<div style="color:#7c8798">${fmtTime(bar.t)}</div>`];
+    const rows = [`<div style="color:#8a8f98">${fmtTime(bar.t)}</div>`];
     rows.push(`<div class="${color}">开 ${fmtNum(bar.o)}　高 ${fmtNum(bar.h)}</div>`);
     rows.push(`<div class="${color}">低 ${fmtNum(bar.l)}　收 ${fmtNum(bar.c)}</div>`);
     rows.push(`<div class="${color}">涨跌 ${change >= 0 ? '+' : ''}${change.toFixed(2)}%　量 ${fmtNum(bar.v)}</div>`);
     Object.entries(ind).forEach(([key, series]) => {
       const value = series[index];
       if (value !== null && value !== undefined) {
-        rows.push(`<div style="color:#7c8798">${key.toUpperCase()} ${fmtNum(value)}</div>`);
+        rows.push(`<div style="color:#8a8f98">${key.toUpperCase()} ${fmtNum(value)}</div>`);
       }
     });
     this.tooltip.innerHTML = rows.join('');
@@ -306,8 +306,8 @@ class KChart {
     // 网格与价格轴
     ctx.font = '10px "Microsoft YaHei", sans-serif';
     ctx.textBaseline = 'middle';
-    ctx.strokeStyle = '#1b222d';
-    ctx.fillStyle = '#7c8798';
+    ctx.strokeStyle = '#1a1e24';
+    ctx.fillStyle = '#8a8f98';
     ctx.lineWidth = 1;
     for (let i = 0; i <= 4; i += 1) {
       const price = low + ((high - low) * i) / 4;
@@ -381,23 +381,23 @@ class KChart {
         if (offset === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       });
-      ctx.strokeStyle = '#4f9dff';
+      ctx.strokeStyle = '#e8b34a';
       ctx.lineWidth = 1.4;
       ctx.stroke();
       ctx.lineTo(xOf(end - 1), padT + priceH);
       ctx.lineTo(xOf(start), padT + priceH);
       ctx.closePath();
-      ctx.fillStyle = 'rgba(79,157,255,.10)';
+      ctx.fillStyle = 'rgba(232,179,74,.10)';
       ctx.fill();
       ctx.lineWidth = 1;
     }
 
     // 指标线
     const style = {
-      donchian_upper: { color: '#5b6b80', width: 1, dash: [4, 3] },
-      donchian_lower: { color: '#5b6b80', width: 1, dash: [4, 3] },
+      donchian_upper: { color: '#4d545c', width: 1, dash: [4, 3] },
+      donchian_lower: { color: '#4d545c', width: 1, dash: [4, 3] },
     };
-    const palette = ['#f6c343', '#4f9dff', '#b07cff'];
+    const palette = ['#e8b34a', '#6d9bc3', '#9c86c4'];
     let emaIndex = 0;
     seriesKeys.forEach((key) => {
       let config = style[key];
@@ -434,7 +434,7 @@ class KChart {
       const lines = [
         { price: signal.take_profit, color: '#26a69a', label: `止盈 ${fmtNum(signal.take_profit)}` },
         { price: signal.stop_loss, color: '#ef5350', label: `止损 ${fmtNum(signal.stop_loss)}` },
-        { price: signal.price, color: '#c9d1d9', label: `现价 ${fmtNum(signal.price)}` },
+        { price: signal.price, color: '#e8e6e1', label: `现价 ${fmtNum(signal.price)}` },
       ];
       lines.forEach((line) => {
         const y = yPrice(line.price);
@@ -462,12 +462,12 @@ class KChart {
       ctx.fillRect(x - bodyW / 2, y, bodyW, volTop + volH - y);
     });
     if (maxVol <= 0) {
-      ctx.fillStyle = '#4a5566';
+      ctx.fillStyle = '#3b4149';
       ctx.fillText('该标的无成交量数据（外汇/指数常见）', 6, volTop + volH / 2);
     }    ctx.restore();
 
     // 成交量区上边界
-    ctx.strokeStyle = '#1b222d';
+    ctx.strokeStyle = '#1a1e24';
     ctx.beginPath();
     ctx.moveTo(0, volTop - 0.5);
     ctx.lineTo(plotW, volTop - 0.5);
@@ -477,7 +477,7 @@ class KChart {
     if (this.hover) {
       const x = xOf(this.hover.index);
       const y = Math.min(this.hover.y, H - padB);
-      ctx.strokeStyle = 'rgba(120,140,165,.55)';
+      ctx.strokeStyle = 'rgba(138,143,152,.45)';
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
       ctx.moveTo(x, padT);
@@ -542,7 +542,7 @@ function renderTable(signals) {
     const tr = document.createElement('tr');
     if (state.selected === s.symbol) tr.classList.add('active');
     tr.dataset.symbol = s.symbol;
-    const color = DIR_COLOR[s.direction] || '#7c8798';
+    const color = DIR_COLOR[s.direction] || '#8a8f98';
     const phaseLabel = s.phase_label || PHASE_LABEL[s.phase] || '—';
     const phaseScore = Math.round(s.phase_score || 0);
     const phaseTitle = `${s.phase_note || ''}${phaseScore ? `（阶段分 ${phaseScore}）` : ''}`;
@@ -597,7 +597,7 @@ function renderSignalCard(data) {
     card.innerHTML = '';
     return;
   }
-  const color = DIR_COLOR[s.direction] || '#7c8798';
+  const color = DIR_COLOR[s.direction] || '#8a8f98';
   const reasons = (s.reasons || []).map((r) => `<li>${r}</li>`).join('');
   const phaseLabel = s.phase_label || PHASE_LABEL[s.phase] || '—';
   const phaseTag = s.phase && s.phase !== 'none'
@@ -620,7 +620,7 @@ function renderSignalCard(data) {
       <span>RSI <b>${s.rsi.toFixed(1)}</b></span>
       <span>量比 <b>${s.volume_ratio.toFixed(2)}</b></span>
     </div>
-    ${s.phase_note ? `<div class="sc-warn" style="color:#8fa3bd">${s.phase_note}</div>` : ''}
+    ${s.phase_note ? `<div class="sc-warn">${s.phase_note}</div>` : ''}
     <ul class="sc-reasons">${reasons}</ul>
     ${data.warning ? `<div class="sc-warn">${data.warning}</div>` : ''}
   `;
@@ -667,7 +667,7 @@ async function loadCandles(symbol) {
 
 function renderLegend(data) {
   const ind = data.indicators || {};
-  const palette = ['#f6c343', '#4f9dff', '#b07cff'];
+  const palette = ['#e8b34a', '#6d9bc3', '#9c86c4'];
   let emaIndex = 0;
   const parts = [];
   Object.keys(ind).forEach((key) => {
@@ -678,8 +678,8 @@ function renderLegend(data) {
       emaIndex += 1;
     }
   });
-  parts.push('<span style="color:#c9d1d9">现价 / 止损 / 止盈</span>');
-  parts.push('<span style="color:#7c8798">滚轮缩放 · 拖动平移 · 双击复位</span>');
+  parts.push('<span style="color:#e8e6e1">现价 / 止损 / 止盈</span>');
+  parts.push('<span style="color:#8a8f98">滚轮缩放 · 拖动平移 · 双击复位</span>');
   el('legend').innerHTML = [...new Set(parts)].join('');
 }
 
