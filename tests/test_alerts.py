@@ -13,6 +13,7 @@ from kstock.alerts import (
     Notifier,
     build_message,
     build_notifier,
+    render_snapshot,
 )
 
 
@@ -68,6 +69,71 @@ def make_signal(
         "phase": phase,
         "phase_label": phase_label,
     }
+
+
+def test_message_carries_static_snapshot() -> None:
+    """邮件要带一份自包含 HTML 快照：表格 + 逐条理由，文件名带时间戳。"""
+    signals = [make_signal("AAA"), make_signal("BBB", direction="short", score=75.0)]
+    message = build_message(signals, total=9, reason="扫描完成 · us · 1d")
+    assert message.attachment is not None
+    filename, html, subtype = message.attachment
+    assert filename.startswith("kstock-") and filename.endswith(".html")
+    assert subtype == "html"
+    assert "AAA" in html and "BBB" in html
+    assert "本次扫描共 9 条" in html
+    assert "<script" not in html.lower()  # 不引入外部脚本，纯静态
+    assert "<link" not in html and "<img" not in html and "src=" not in html  # 不依赖外部资源
+
+
+def test_snapshot_escapes_and_respects_switch(tmp_path) -> None:
+    signals = [dict(make_signal("<XSS>"), reasons=["理由 <b>不该被解析</b>"])]
+    html = render_snapshot(signals, total=1)
+    assert "&lt;XSS&gt;" in html and "&lt;b&gt;不该被解析" in html
+
+    # 关掉开关就不带附件，正文也会少一行提示
+    notifier = Notifier([FakeChannel()], attach_snapshot=False, state_path=tmp_path / "s.json")
+    notifier.push([make_signal("AAA")])
+    sent = notifier.channels[0].messages[0]
+    assert sent.attachment is None
+    assert "附件" not in sent.body
+
+    # 默认开启
+    with_attach = Notifier([FakeChannel()], state_path=tmp_path / "s2.json")
+    with_attach.push([make_signal("BBB")])
+    assert with_attach.channels[0].messages[0].attachment is not None
+
+
+def test_email_channel_builds_multipart_attachment(monkeypatch) -> None:
+    """MIME 组装：正文走 pure text，快照作为 text/html 附件（RFC2231 文件名不乱码）。"""
+    import smtplib
+
+    captured: dict[str, str] = {}
+
+    class FakeSMTP:
+        def __init__(self, host, port, timeout=0):
+            pass
+
+        def login(self, username, password):
+            pass
+
+        def sendmail(self, from_addr, to_addrs, text):
+            captured["text"] = text
+
+        def quit(self):
+            pass
+
+    monkeypatch.setattr(smtplib, "SMTP_SSL", FakeSMTP)
+    channel = EmailChannel(
+        smtp_host="smtp.test", username="me@test", password="x", to_addrs=["you@test"]
+    )
+    channel.send(
+        AlertMessage(subject="测试", body="正文", attachment=("kstock-1.html", "<b>快照</b>", "html"))
+    )
+    raw = captured["text"]
+    assert "multipart/mixed" in raw
+    assert "text/html" in raw and "utf-8" in raw
+    assert "Content-Disposition: attachment" in raw
+    assert "kstock-1.html" in raw
 
 
 def make_notifier(tmp_path, channels=None, **kwargs) -> Notifier:

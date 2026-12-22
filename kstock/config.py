@@ -106,6 +106,8 @@ DEFAULTS: dict[str, Any] = {
         "max_per_message": 20,
         # 只推这些阶段：base/breakout/trend/extended/reversal；空列表 = 全部
         "phases": [],
+        # 邮件是否附带静态信号快照（自包含 HTML，双击用浏览器打开）
+        "attach_snapshot": True,
         "email": {
             "enabled": False,
             "smtp_host": "",
@@ -297,6 +299,7 @@ SETTINGS_SPEC: dict[str, dict[str, Any]] = {
         "dedupe_hours": float,
         "max_per_message": int,
         "phases": list,
+        "attach_snapshot": bool,
     },
     "llm": {
         "enabled": bool,

@@ -105,6 +105,9 @@ alerts:
   # 只推这些阶段：base(箱体整理) / breakout(突破初期) / trend(趋势中段) /
   # extended(趋势末段) / reversal(潜在反转)；留空 = 全部
   phases: []
+  # 邮件是否附带「静态信号快照」：自包含 HTML（无外部依赖），双击用浏览器打开，
+  # 里面就是这次推送的信号表格 + 逐条理由，适合转发或在手机上看
+  attach_snapshot: true
   email:
     enabled: false
     smtp_host: ""         # 如 smtp.qq.com / smtp.163.com / smtp.gmail.com

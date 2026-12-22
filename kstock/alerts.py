@@ -16,6 +16,7 @@ import smtplib
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from email.header import Header
+from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.utils import formataddr
 from pathlib import Path
@@ -40,6 +41,8 @@ class AlertMessage:
 
     subject: str
     body: str
+    # 附件：(文件名, 内容, 子类型)，目前只用来挂「静态信号快照」页面
+    attachment: tuple[str, str, str] | None = None
 
 
 class Channel(Protocol):
@@ -87,7 +90,16 @@ class EmailChannel:
             raise RuntimeError(
                 "邮件通道未配置完整：需要 smtp_host、from_addr/username、to_addrs"
             )
-        mail = MIMEText(message.body, "plain", "utf-8")
+        if message.attachment is None:
+            mail: MIMEText | MIMEMultipart = MIMEText(message.body, "plain", "utf-8")
+        else:
+            filename, content, subtype = message.attachment
+            mail = MIMEMultipart("mixed")
+            mail.attach(MIMEText(message.body, "plain", "utf-8"))
+            part = MIMEText(content, subtype, "utf-8")
+            # 用 RFC 2231 编码文件名，中文名在 QQ/163/Outlook/Gmail 里都不会乱码
+            part.add_header("Content-Disposition", "attachment", filename=("utf-8", "", filename))
+            mail.attach(part)
         mail["Subject"] = Header(message.subject, "utf-8")
         mail["From"] = formataddr((str(Header("KStock 扫描", "utf-8")), self.from_addr))
         mail["To"] = ", ".join(self.to_addrs)
@@ -119,11 +131,14 @@ class Notifier:
         max_per_message: int = 20,
         phases: Iterable[str] | None = None,
         state_path: str | Path = DEFAULT_STATE,
+        attach_snapshot: bool = True,
     ) -> None:
         self.channels = list(channels or [])
         self.min_score = float(min_score)
         self.dedupe_hours = float(dedupe_hours)
         self.max_per_message = max(1, int(max_per_message))
+        # 邮件是否附带「静态信号快照」页面（HTML 附件，双击即可在浏览器打开）
+        self.attach_snapshot = bool(attach_snapshot)
         # 只推这些阶段；空列表或含 "all" = 不过滤
         picked = {str(item).strip() for item in (phases or []) if str(item).strip()}
         self.phases = set() if not picked or "all" in picked else picked
@@ -140,6 +155,7 @@ class Notifier:
             "dedupe_hours": self.dedupe_hours,
             "max_per_message": self.max_per_message,
             "phases": sorted(self.phases),
+            "attach_snapshot": self.attach_snapshot,
             "channels": [
                 {"name": channel.name, **channel.describe()}  # type: ignore[attr-defined]
                 for channel in self.channels
@@ -196,7 +212,9 @@ class Notifier:
             }
 
         limited = fresh[: self.max_per_message]
-        message = build_message(limited, total=len(fresh), reason=reason)
+        message = build_message(
+            limited, total=len(fresh), reason=reason, attach=self.attach_snapshot
+        )
         sent_ok, errors = self._dispatch(message)
         if sent_ok:
             self._mark_sent(limited)
@@ -319,13 +337,14 @@ def build_notifier(config: dict[str, Any], state_path: str | Path = DEFAULT_STAT
         max_per_message=int(alerts.get("max_per_message", 20)),
         phases=list(alerts.get("phases") or []),
         state_path=state_path,
+        attach_snapshot=bool(alerts.get("attach_snapshot", True)),
     )
 
 
 def build_message(
-    signals: list[dict[str, Any]], *, total: int, reason: str = "扫描完成"
+    signals: list[dict[str, Any]], *, total: int, reason: str = "扫描完成", attach: bool = True
 ) -> AlertMessage:
-    """把信号列表渲染成纯文本邮件。"""
+    """把信号列表渲染成邮件：正文是纯文本摘要，附件是自包含的静态快照页面。"""
     now = datetime.now().astimezone()
     timeframes = "/".join(sorted({str(s.get("timeframe") or "1d") for s in signals}))
     subject = f"[KStock] {len(signals)} 个新信号 · {timeframes}"
@@ -354,7 +373,130 @@ def build_message(
         )
         lines.append("")
     lines.append("本邮件由 KStock 规则化扫描自动生成，仅供研究参考，不构成投资建议。")
-    return AlertMessage(subject=subject, body="\n".join(lines))
+    if attach:
+        lines.append("附件是这次扫描的静态快照（.html），用浏览器打开即可看到表格与逐条理由。")
+    attachment = None
+    if attach:
+        filename = f"kstock-{now:%Y%m%d-%H%M}.html"
+        attachment = (filename, render_snapshot(signals, total=total, reason=reason, now=now), "html")
+    return AlertMessage(subject=subject, body="\n".join(lines), attachment=attachment)
+
+
+def render_snapshot(
+    signals: list[dict[str, Any]],
+    *,
+    total: int | None = None,
+    reason: str = "扫描完成",
+    now: datetime | None = None,
+) -> str:
+    """把一批信号渲染成自包含的静态 HTML（无外部 JS/CSS/图片，存下来也能直接打开）。
+
+    样式照抄看盘界面的克制风格：一行一个信号，方向用颜色区分，逆风/去重这类提示用小标签，
+    下面再列每条信号的理由，方便脱离网页也能复盘。
+    """
+    stamp = (now or datetime.now().astimezone()).strftime("%Y-%m-%d %H:%M")
+    timeframes = "/".join(sorted({str(s.get("timeframe") or "1d") for s in signals}))
+    count = len(signals)
+    head_meta = f"{stamp} · 周期 {timeframes or '—'} · 共 {count} 条"
+    if total and total > count:
+        head_meta += f"（本次扫描共 {total} 条，以下为分数最高的 {count} 条）"
+    head_meta += f" · {reason}"
+
+    rows: list[str] = []
+    for index, signal in enumerate(signals, 1):
+        direction = str(signal.get("direction") or "")
+        tone = "long" if direction == "long" else ("short" if direction == "short" else "flat")
+        phase = str(signal.get("phase_label") or signal.get("phase") or "—")
+        conflict = float(signal.get("mtf_conflict") or 0.0) >= 1.0
+        mtf = str(signal.get("mtf_dir") or "none")
+        mtf_text = {"up": "↑", "down": "↓"}.get(mtf, "—")
+        if conflict:
+            mtf_text = f'<span class="warn">{mtf_text} 逆风</span>'
+        cluster = int(signal.get("cluster_size") or 0)
+        tags = []
+        if cluster > 1:
+            tags.append(f"同簇{cluster}")
+        if signal.get("cluster_leader"):
+            tags.append("龙头")
+        if signal.get("divergence") not in (None, "", "none"):
+            tags.append("背离")
+        tags_html = "".join(f'<span class="tag">{_html(tag)}</span>' for tag in tags)
+        rows.append(
+            "<tr>"
+            f'<td class="num">{index}</td>'
+            f'<td class="sym">{_html(str(signal.get("symbol") or ""))}'
+            f'<span class="name">{_html(str(signal.get("name") or ""))}</span></td>'
+            f'<td class="{tone}">{DIRECTION_LABEL.get(direction, direction)}</td>'
+            f'<td class="num">{_num(signal.get("score"), 1)}</td>'
+            f"<td>{_html(phase)}{tags_html}</td>"
+            f'<td class="num">{_num(signal.get("price"))}</td>'
+            f'<td class="num">{_num(signal.get("stop_loss"))}</td>'
+            f'<td class="num">{_num(signal.get("take_profit"))}</td>'
+            f'<td class="num">{_num(signal.get("risk_reward"), 2)}</td>'
+            f'<td>{_html(REGIME_LABEL.get(str(signal.get("regime")), str(signal.get("regime") or "—")))}</td>'
+            f'<td class="num">{_num(signal.get("adx"), 1)}</td>'
+            f'<td class="num">{_pct(signal.get("atr_pct"))}</td>'
+            f'<td class="num">{_num(signal.get("rsi"), 1)}</td>'
+            f"<td>{mtf_text}</td>"
+            "</tr>"
+        )
+
+    cards: list[str] = []
+    for index, signal in enumerate(signals, 1):
+        name = str(signal.get("name") or "").strip()
+        title = f'{index}. {_html(str(signal.get("symbol") or ""))}' + (f" {_html(name)}" if name else "")
+        reasons = [str(item) for item in (signal.get("reasons") or []) if str(item).strip()]
+        notes = [str(signal.get(key)) for key in ("phase_note",) if str(signal.get(key) or "").strip()]
+        if float(signal.get("mtf_conflict") or 0.0) >= 1.0:
+            label = str(signal.get("mtf_label") or "高一级周期")
+            notes.append(f"{label}方向与本单相反（逆风），按设置可能被减分或强制观望")
+        body = "".join(f"<li>{_html(item)}</li>" for item in reasons) or "<li>—</li>"
+        notes_html = "".join(f'<p class="note">{_html(item)}</p>' for item in notes)
+        cards.append(f'<div class="card"><h3>{title}</h3><ul>{body}</ul>{notes_html}</div>')
+
+    return f"""<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KStock 信号快照 · {stamp}</title>
+<style>
+body{{margin:0;padding:28px;background:#f7f8fa;color:#1f2329;font:13px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}}
+h1{{font-size:20px;margin:0 0 6px}} h2{{font-size:15px;margin:26px 0 10px}}
+.meta{{color:#6b7280;font-size:12px;margin-bottom:16px}}
+table{{border-collapse:collapse;width:100%;background:#fff;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden}}
+th,td{{padding:8px 10px;border-bottom:1px solid #eef0f3;text-align:left;white-space:nowrap}}
+th{{background:#f3f4f6;color:#374151;font-weight:600;font-size:12px}}
+td.num{{text-align:right;font-variant-numeric:tabular-nums}}
+td.sym{{font-weight:600}} td.sym .name{{color:#6b7280;font-weight:400;margin-left:6px;font-size:12px}}
+.long{{color:#0b7a3b;font-weight:600}} .short{{color:#b91c1c;font-weight:600}} .flat{{color:#6b7280}}
+.warn{{color:#b45309}} .tag{{display:inline-block;margin-left:4px;padding:0 5px;border-radius:4px;background:#eef2ff;color:#3730a3;font-size:11px}}
+.card{{background:#fff;border:1px solid #e5e7eb;border-radius:8px;padding:12px 16px;margin:10px 0}}
+.card h3{{font-size:13px;margin:0 0 6px}} .card ul{{margin:0;padding-left:18px;color:#374151}}
+.card .note{{margin:6px 0 0;color:#b45309;font-size:12px}}
+footer{{margin-top:22px;color:#9ca3af;font-size:12px;line-height:1.8}}
+</style></head><body>
+<h1>KStock 信号快照</h1>
+<div class="meta">{_html(head_meta)}</div>
+<table>
+<tr><th>#</th><th>标的</th><th>方向</th><th>分数</th><th>阶段</th><th>现价</th><th>止损</th><th>止盈</th><th>RR</th><th>状态</th><th>ADX</th><th>ATR%</th><th>RSI</th><th>高周期</th></tr>
+{''.join(rows)}
+</table>
+<h2>逐条理由</h2>
+{''.join(cards)}
+<footer>
+本页是扫描时刻的静态快照，行情不会自动刷新；数据由 KStock 规则化扫描生成，仅供研究参考，不构成投资建议。<br>
+想要实时看盘与回测，打开 KStock 本地服务（默认 http://127.0.0.1:8848）。
+</footer>
+</body></html>"""
+
+
+def _html(value: str) -> str:
+    return (
+        str(value)
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace('"', "&quot;")
+    )
 
 
 def _key(signal: dict[str, Any]) -> str:

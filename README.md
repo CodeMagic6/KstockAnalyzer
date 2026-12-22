@@ -98,7 +98,7 @@ kstock/
 └── cli.py               # kstock scan / list
 config/default.yaml      # 扫描参数、打分权重、标的池
 start_web.ps1            # Windows 一键启动看盘服务
-tests/                   # 182 个离线单测（合成行情，不依赖网络）
+tests/                   # 185 个离线单测（合成行情，不依赖网络）
 ```
 
 ## 看盘接口
@@ -567,6 +567,8 @@ alerts:
   max_per_message: 20      # 单封邮件最多列多少条
   # 只推这些阶段：base / breakout / trend / extended / reversal；留空 = 全部
   phases: [reversal, breakout]
+  # 邮件附带静态信号快照（自包含 HTML），关掉就只发纯文本正文
+  attach_snapshot: true
   email:
     enabled: true
     smtp_host: smtp.qq.com
@@ -585,6 +587,11 @@ alerts:
 - **阶段过滤**：`alerts.phases` 为空或含 `all` = 推全部；勾了具体阶段就只推这些（例如只推 `reversal`，
   就只在标的跌到区间下沿时提醒，不会被一堆趋势中段的信号淹没）。手动推送与自动推送走同一套过滤。
 - 去重状态写 `journal/alert-state.json`，按标的方向去重，过期记录自动清理；
+- **静态快照附件**：邮件正文是纯文本摘要，另附 `kstock-YYYYMMDD-HHMM.html`——一个自包含的静态页面
+  （无外部 JS/CSS/图片），表头是时间/周期/条数，中间是信号表格（方向、分数、阶段、现价/止损/止盈/RR、
+  状态、ADX、ATR%、RSI、高周期方向与逆风标记、同簇/龙头/背离标签），下面是每条信号的理由清单。
+  双击就能在浏览器打开，也能直接转发或在手机上看；`alerts.attach_snapshot: false` 可关掉。
+  附件里的数据就是推送时刻的扫描结果，不会自动刷新（要看实时就开本地服务）。
 - 某条信号推送失败不会标记已推，下次还会重试；单个渠道失败不影响其他渠道；
 - 推送失败只记日志、不影响扫描结果，界面会提示失败原因。
 

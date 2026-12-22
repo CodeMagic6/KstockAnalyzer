@@ -1748,6 +1748,7 @@ function fillSettings(data) {
   el('setAlertsMinScore').value = alerts.min_score ?? 70;
   el('setAlertsDedupe').value = alerts.dedupe_hours ?? 12;
   el('setAlertsMax').value = alerts.max_per_message ?? 20;
+  el('setAlertsAttach').checked = alerts.attach_snapshot !== false;
   const pickedPhases = Array.isArray(alerts.phases) ? alerts.phases : [];
   Object.entries(ALERT_PHASES).forEach(([phase, suffix]) => {
     el(`alertPhase${suffix}`).checked = pickedPhases.includes(phase);
@@ -1851,6 +1852,7 @@ function collectSettings() {
       dedupe_hours: numValue('setAlertsDedupe'),
       max_per_message: numValue('setAlertsMax'),
       phases: collectAlertPhases(),
+      attach_snapshot: el('setAlertsAttach').checked,
       email,
     },
     llm: {
