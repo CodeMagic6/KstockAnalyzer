@@ -1873,6 +1873,77 @@ function collectSettings() {
   };
 }
 
+/* 悬停提示：鼠标停在带 data-tip 的元素上（名字后面的 ? ）才弹出说明，移开即收起
+   浮层挂在 dialog 里，否则 showModal 的顶层弹窗会把它盖住 */
+function setupTips() {
+  const tip = document.createElement('div');
+  tip.className = 'tip-layer hidden';
+  el('settingsDialog').appendChild(tip);
+  let timer = null;
+
+  const show = (target) => {
+    const text = target.dataset.tip;
+    if (!text) return;
+    tip.textContent = text;
+    tip.classList.remove('hidden');
+    const rect = target.getBoundingClientRect();
+    const box = tip.getBoundingClientRect();
+    // 优先显示在问号右边，避免挡住下面的输入框；右边放不下才落到下方
+    let left = rect.right + 10;
+    let top = rect.top - 4;
+    if (left + box.width > window.innerWidth - 8) {
+      left = Math.max(8, Math.min(rect.left, window.innerWidth - box.width - 8));
+      top = rect.bottom + 6;
+    }
+    if (top + box.height > window.innerHeight - 8) top = window.innerHeight - box.height - 8;
+    tip.style.left = `${left}px`;
+    tip.style.top = `${Math.max(8, top)}px`;
+  };
+  const hide = () => {
+    clearTimeout(timer);
+    tip.classList.add('hidden');
+  };
+
+  document.addEventListener('mouseover', (event) => {
+    clearTimeout(timer);
+    const target = event.target.closest('[data-tip]');
+    if (!target) {
+      hide();
+      return;
+    }
+    timer = setTimeout(() => show(target), 260);
+  });
+  document.addEventListener('mouseout', (event) => {
+    if (event.target.closest('[data-tip]')) hide();
+  });
+  document.addEventListener('mousedown', hide);
+  window.addEventListener('scroll', hide, true);
+}
+
+/* 设置弹窗左侧分组导航：点一下就滚到对应分组，滚动时自动高亮当前分组 */
+function setupSettingsNav() {
+  const body = el('settingsBody');
+  const items = Array.from(document.querySelectorAll('#settingsNav .set-nav-item'));
+  const activate = (item) => items.forEach((other) => other.classList.toggle('active', other === item));
+  items.forEach((item) => {
+    item.addEventListener('click', () => {
+      const section = el(item.dataset.target);
+      if (!section) return;
+      body.scrollTo({ top: Math.max(0, section.offsetTop - 8), behavior: 'smooth' });
+      activate(item);
+    });
+  });
+  body.addEventListener('scroll', () => {
+    const mark = body.scrollTop + 24;
+    let current = items[0];
+    items.forEach((item) => {
+      const section = el(item.dataset.target);
+      if (section && section.offsetTop <= mark) current = item;
+    });
+    activate(current);
+  });
+}
+
 async function openSettings() {
   el('settingsStatus').textContent = '加载中…';
   el('settingsMeta').textContent = '';
@@ -1882,6 +1953,11 @@ async function openSettings() {
     el('settingsStatus').textContent = `设置读取失败：${err.message}`;
   }
   el('settingsDialog').showModal();
+  el('settingsBody').scrollTop = 0;
+  // 打开时停在最上面的保存信息处，只把导航的第一项点亮
+  document.querySelectorAll('#settingsNav .set-nav-item').forEach((item, index) => {
+    item.classList.toggle('active', index === 0);
+  });
 }
 
 async function saveSettings() {
@@ -2044,6 +2120,8 @@ async function init() {
   el('btnSettings').addEventListener('click', openSettings);
   el('btnCloseSettings').addEventListener('click', () => el('settingsDialog').close());
   el('btnSaveSettings').addEventListener('click', saveSettings);
+  setupTips();
+  setupSettingsNav();
 
   // 策略回测
   el('btnBacktest').addEventListener('click', openBacktest);

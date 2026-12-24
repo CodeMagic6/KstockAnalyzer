@@ -327,197 +327,469 @@
 
   <dialog id="settingsDialog" class="fields-dialog settings-dialog">
     <div class="fd-head">
-      <h2>设置</h2>
+      <div class="set-head-text">
+        <h2>设置</h2>
+        <span class="set-head-sub">改完点「保存设置」立即生效，不用重启</span>
+      </div>
       <button id="btnCloseSettings" class="ghost">关闭</button>
     </div>
-    <div class="settings-body">
-      <div id="settingsStatus" class="alert-status">加载中…</div>
+    <div class="settings-shell">
+      <nav id="settingsNav" class="set-nav">
+        <button class="set-nav-item active" data-target="secScan">扫描与信号</button>
+        <button class="set-nav-item" data-target="secPhase">阶段识别</button>
+        <button class="set-nav-item" data-target="secFilter">共振与去重</button>
+        <button class="set-nav-item" data-target="secRisk">风控与出场</button>
+        <button class="set-nav-item" data-target="secAlerts">告警推送</button>
+        <button class="set-nav-item" data-target="secLlm">AI 复核</button>
+        <button class="set-nav-item" data-target="secCache">行情缓存</button>
+        <button class="set-nav-item" data-target="secUniverse">标的池</button>
+      </nav>
+      <div id="settingsBody" class="settings-body">
+        <div id="settingsStatus" class="alert-status">加载中…</div>
 
-      <fieldset>
-        <legend>扫描</legend>
-        <div class="set-grid">
-          <label>默认周期 <select id="setTimeframe"></select></label>
-          <label>回看根数 <input id="setLookback" type="number" min="120" max="2000" step="10" /></label>
-          <label>最低分 <input id="setMinScore" type="number" min="0" max="100" step="1" /></label>
-          <label>并发数 <input id="setMaxWorkers" type="number" min="1" max="16" step="1" /></label>
-          <label>请求间隔(秒) <input id="setInterval" type="number" min="0" max="5" step="0.1" /></label>
-          <label>止损 ATR 倍数 <input id="setSlAtr" type="number" min="0.3" max="10" step="0.1" /></label>
-          <label>止盈 ATR 倍数 <input id="setTpAtr" type="number" min="0.3" max="20" step="0.1" /></label>
-          <label class="check" title="开启后：ATR 目标与前低/前高取较近者（做空看前 20 根低点与 52 周低点里最近的一道，做多反之），避免止盈价压在前低下方/前高上方"><input id="setTpStructure" type="checkbox" /> 止盈取结构位</label>
-          <label title="结构位近到盈亏比不足该值时不改用结构位（仍用 ATR 目标），只在理由里提示空间要打折；0 = 不设门槛">结构位最小盈亏比 <input id="setTpStructureMinRr" type="number" min="0" max="5" step="0.1" /></label>
-          <label title="EMA 跟踪止损：盈利达到 N 倍风险后把止损跟到 EMA 快线，且不设固定止盈（回测 PF 1.29→1.42、回撤 48.9%→43.4%）">出场规则
-            <select id="setTrailMode">
-              <option value="ema">EMA 跟踪止损</option>
-              <option value="off">固定止盈止损</option>
-            </select>
-          </label>
-          <label title="盈利达到几倍风险后开始跟踪（1 = 赚够 1R 就把止损跟上）">跟踪触发(倍风险) <input id="setTrailTrigger" type="number" min="0.2" max="5" step="0.1" /></label>
-          <label class="check" title="不关注期货就取消勾选：市场下拉里不再出现期货、扫「全部市场」时也不再拉期货行情（已缓存的行情保留，重新勾选即可用）"><input id="setEnableFutures" type="checkbox" /> 关注期货市场</label>
-        </div>
-        <div class="row" style="margin-top:8px">
-          <span class="hint" title="只扫勾选的期货品种，全勾 = 全部。不想看棉花白糖就把「软商品」取消">期货品种</span>
-          <label class="check"><input id="futCatAll" type="checkbox" /> 全部</label>
-          <label class="check"><input id="futCatIndex" type="checkbox" /> 股指</label>
-          <label class="check"><input id="futCatMetals" type="checkbox" /> 贵金属与有色</label>
-          <label class="check"><input id="futCatEnergy" type="checkbox" /> 能源</label>
-          <label class="check"><input id="futCatGrains" type="checkbox" /> 谷物与油籽</label>
-          <label class="check"><input id="futCatSofts" type="checkbox" /> 软商品</label>
-          <label class="check"><input id="futCatLivestock" type="checkbox" /> 畜产品</label>
-          <label class="check"><input id="futCatRates" type="checkbox" /> 利率</label>
-          <label class="check"><input id="futCatFx" type="checkbox" /> 外汇期货</label>
-          <label class="check"><input id="futCatOther" type="checkbox" /> 其他</label>
-        </div>
-      </fieldset>
+        <section id="secScan" class="set-section">
+          <div class="set-section-head">
+            <h3>扫描与信号</h3>
+            <p>决定扫哪些市场、扫多快，以及多少分才算「能看」的信号。</p>
+          </div>
+          <div class="set-grid">
+            <label class="set-field">
+              <span class="set-name" data-tip="打开看盘时默认用哪个周期扫描。日线适合拿几天的波段；分钟线偏日内、信号更多也更吵；周线信号少但更慢更稳。">默认扫描周期<span class="tip-mark">?</span></span>
+              <select id="setTimeframe"></select>
+              <span class="set-help">日线适合拿几天的波段</span>
+            </label>
+            <label class="set-field">
+              <span class="set-name" data-tip="每次算指标要往前取多少根 K 线。调大：均线和箱体判断更稳，但拉数据更慢；调小：更快，但指标容易抖。">回看多少根 K 线<span class="tip-mark">?</span></span>
+              <input id="setLookback" type="number" min="120" max="2000" step="10" />
+              <span class="set-help">320 根够长周期用，也不拖速度</span>
+            </label>
+            <label class="set-field">
+              <span class="set-name" data-tip="低于这个分数的信号只算观察，不会提示可做，也不进告警。60 起看、70 敢做、80 强共振。">信号最低分<span class="tip-mark">?</span></span>
+              <input id="setMinScore" type="number" min="0" max="100" step="1" />
+              <span class="set-help">60 观察 / 70 可做 / 80 强共振</span>
+            </label>
+            <label class="set-field">
+              <span class="set-name" data-tip="同时向行情源要几只标的的数据。调大：扫得更快，但容易被行情源限流；调小：慢一点更稳。">同时拉几只行情<span class="tip-mark">?</span></span>
+              <input id="setMaxWorkers" type="number" min="1" max="16" step="1" />
+              <span class="set-help">4 够用；被限流就降到 2~3</span>
+            </label>
+            <label class="set-field">
+              <span class="set-name" data-tip="每只标的之间停多久（秒）。行情源报错变多或拉不到数据时，把它调大（比如 1.2~2 秒）能稳住。">两只之间停几秒<span class="tip-mark">?</span></span>
+              <input id="setInterval" type="number" min="0" max="5" step="0.1" />
+              <span class="set-help">0.8 秒；频繁失败就调大</span>
+            </label>
+            <label class="set-field check">
+              <input id="setEnableFutures" type="checkbox" />
+              <span class="set-name" data-tip="关掉后：市场下拉里不再出现期货，扫「全部市场」也不会拉期货行情。已经下载过的行情会留着，重新打开就能直接用。">要不要看期货<span class="tip-mark">?</span></span>
+              <span class="set-help">关掉后只看美股 / 外汇 / 加密</span>
+            </label>
+            <div class="set-field wide">
+              <span class="set-name" data-tip="只扫勾选的品种板块，勾「全部」= 所有品种都扫。不想看棉花白糖，取消「软商品」即可。">只扫这些期货品种<span class="tip-mark">?</span></span>
+              <div class="set-picks">
+                <label class="pick"><input type="checkbox" id="futCatAll" />全部</label>
+                <label class="pick"><input type="checkbox" id="futCatIndex" />股指</label>
+                <label class="pick"><input type="checkbox" id="futCatMetals" />贵金属与有色</label>
+                <label class="pick"><input type="checkbox" id="futCatEnergy" />能源</label>
+                <label class="pick"><input type="checkbox" id="futCatGrains" />谷物与油籽</label>
+                <label class="pick"><input type="checkbox" id="futCatSofts" />软商品</label>
+                <label class="pick"><input type="checkbox" id="futCatLivestock" />畜产品</label>
+                <label class="pick"><input type="checkbox" id="futCatRates" />利率</label>
+                <label class="pick"><input type="checkbox" id="futCatFx" />外汇期货</label>
+                <label class="pick"><input type="checkbox" id="futCatOther" />其他</label>
+              </div>
+            </div>
+          </div>
+        </section>
 
-      <fieldset>
-        <legend>行情本地缓存</legend>
-        <div class="set-grid">
-          <label class="check" title="把拉到的 OHLCV 落盘成 parquet（cache/candles），重启或换标的池不用重新拉；有效期按周期区分（分钟线 30~120 分钟、日线 12 小时、周月线 24 小时）"><input id="setCacheEnabled" type="checkbox" /> 启用本地行情缓存（parquet）</label>
-          <div class="set-note">
-            全市场扫描很吃网络：命中缓存就不再请求行情源，同一天内重复扫描几乎不碰网络。
-            界面上点<b>「开始扫描」= 强制刷新</b>，会绕过缓存重新拉一次并覆盖文件；
-            缓存只存原始 K 线，和阈值/打分参数无关，所以改设置不需要清缓存。
+        <section id="secPhase" class="set-section">
+          <div class="set-section-head">
+            <h3>阶段识别</h3>
+            <p>判断一只票是在波段起点、半山腰，还是快走完了，全靠这几项。</p>
           </div>
-        </div>
-      </fieldset>
+          <div class="set-grid">
+            <label class="set-field">
+              <span class="set-name" data-tip="判断「横盘整理」要回看多少根 K 线。调大：更认长期箱体；调小：只认最近这段横着走。">横盘多久算整理<span class="tip-mark">?</span></span>
+              <input id="setBaseWindow" type="number" min="20" max="300" step="5" />
+              <span class="set-help">60 根 ≈ 三个月的日线</span>
+            </label>
+            <label class="set-field">
+              <span class="set-name" data-tip="这段 K 线的最高最低差不超过多少，就算横着走。0.12 = 高低差 12% 以内；调小等于要求更窄、更标准的箱体。">横盘振幅不超过<span class="tip-mark">?</span></span>
+              <input id="setBaseRange" type="number" min="0.01" max="1" step="0.01" />
+              <span class="set-help">0.12 = 高低差 12% 以内</span>
+            </label>
+            <label class="set-field">
+              <span class="set-name" data-tip="横盘期间的波动还要小于多少倍 ATR，才认定是真横盘。调大 = 放宽标准，更多票会被判成箱体整理。">横盘波动上限（倍 ATR）<span class="tip-mark">?</span></span>
+              <input id="setBaseAtrMult" type="number" min="1" max="50" step="0.5" />
+              <span class="set-help">12 倍以内算波动收敛</span>
+            </label>
+            <label class="set-field">
+              <span class="set-name" data-tip="拿最近几根去和前高 / 前低比。调小（如 3）：更灵敏但要更久才确认；调大（如 10）：确认更快，但可能追高。">突破看最近几根<span class="tip-mark">?</span></span>
+              <input id="setBreakoutRecent" type="number" min="1" max="30" step="1" />
+              <span class="set-help">5 根：又快又不至于追高</span>
+            </label>
+            <label class="set-field">
+              <span class="set-name" data-tip="突破那根 K 线的成交量，要比前面几根的均量大几倍，才算真突破；量不够就判假突破。填 0 = 完全不看量能。">突破要放几倍量<span class="tip-mark">?</span></span>
+              <input id="setBreakoutVolume" type="number" min="0" max="5" step="0.1" />
+              <span class="set-help">1.2 倍；0 = 不看成交量</span>
+            </label>
+            <label class="set-field check">
+              <input id="setBreakoutStandalone" type="checkbox" />
+              <span class="set-name" data-tip="不用先横盘：最近几根里第一次收在前高 / 前低之外、并且放量，就直接算「突破初期」（波段起点）。关掉后必须先横盘收敛再突破才算。">没横盘也算突破<span class="tip-mark">?</span></span>
+              <span class="set-help">抓「一突破就飞」的票，默认开</span>
+            </label>
+            <label class="set-field">
+              <span class="set-name" data-tip="现价离均线超过多少倍 ATR，就算已经走得太远（趋势末段），此时追进去容易被回抽。">走多远算太远（倍 ATR）<span class="tip-mark">?</span></span>
+              <input id="setExtendedAtr" type="number" min="1" max="30" step="0.5" />
+              <span class="set-help">6 倍：提示别追高</span>
+            </label>
+            <label class="set-field">
+              <span class="set-name" data-tip="RSI 高于这个数也判「趋势末段」。调小 = 更早提醒你别追；调大 = 只在极端超买时才提醒。">RSI 多高算过热<span class="tip-mark">?</span></span>
+              <input id="setExtendedRsi" type="number" min="50" max="95" step="1" />
+              <span class="set-help">78 以上算超买</span>
+            </label>
+            <label class="set-field">
+              <span class="set-name" data-tip="看现价落在最近多少根 K 线的最高最低之间：越靠下沿越可能见底，越靠上沿越可能见顶。">区间看最近多少根<span class="tip-mark">?</span></span>
+              <input id="setRangeWindow" type="number" min="20" max="400" step="10" />
+              <span class="set-help">120 根 ≈ 半年区间</span>
+            </label>
+            <label class="set-field">
+              <span class="set-name" data-tip="跌到区间下沿多少比例以内（并且均线还是向下），才判「潜在反转」、不再当趋势中段追空。0.2 = 贴到下沿 20% 以内。">跌多近算见底<span class="tip-mark">?</span></span>
+              <input id="setReversalPos" type="number" min="0.05" max="0.5" step="0.05" />
+              <span class="set-help">0.2 = 贴近下沿两成内</span>
+            </label>
+            <label class="set-field check">
+              <input id="setReversalBarConfirm" type="checkbox" />
+              <span class="set-name" data-tip="潜在反转只留「顺着反转方向」的那根：底部只留收阳、顶部只留收阴。收错方向的不再出现在列表里，阶段分类本身不变。">只留顺反转方向的 K 线<span class="tip-mark">?</span></span>
+              <span class="set-help">少一些逆势噪音</span>
+            </label>
+            <label class="set-field check">
+              <input id="setReversalBothSides" type="checkbox" />
+              <span class="set-name" data-tip="打开后多头涨到区间上沿也判「潜在反转」（强制观望、不追多）。实测多头贴上沿之后多数还在涨，所以默认关。">涨到上沿也判反转<span class="tip-mark">?</span></span>
+              <span class="set-help">默认关：多头贴上沿常继续涨</span>
+            </label>
+            <label class="set-field">
+              <span class="set-name" data-tip="顺势方向但现价离均线超过这个比例，就在理由里提示「追单风险」（只提示、不扣分）。0.1 = 偏离 10%。">追单警戒线<span class="tip-mark">?</span></span>
+              <input id="setChaseBiasLimit" type="number" min="0.02" max="0.5" step="0.01" />
+              <span class="set-help">0.1 = 偏离均线 10%</span>
+            </label>
+            <details class="set-why">
+              <summary>这几个阶段是怎么判出来的？</summary>
+              <b>箱体整理</b>：近 N 根高低差不超过振幅上限、波动也小于 ATR 上限 → 还在横着。<br />
+              <b>突破初期</b>：最近几根第一次收在前高 / 前低之外且放量 → 波段刚起步，是最想抓的位置。<br />
+              <b>趋势中段</b>：已经顺着均线走了一段。<br />
+              <b>趋势末段</b>：离均线超过 ATR 上限或 RSI 过热 → 还在涨但追进去容易被抽。<br />
+              <b>潜在反转</b>：跌到区间下沿附近、均线仍向下 → 先别接着追空。
+            </details>
+          </div>
+        </section>
 
-      <fieldset>
-        <legend>波段阶段</legend>
-        <div class="set-grid">
-          <label>箱体窗口(根) <input id="setBaseWindow" type="number" min="20" max="300" step="5" /></label>
-          <label>箱体振幅上限 <input id="setBaseRange" type="number" min="0.01" max="1" step="0.01" /></label>
-          <label>箱体 ATR 倍数 <input id="setBaseAtrMult" type="number" min="1" max="50" step="0.5" /></label>
-          <label>突破回看(根) <input id="setBreakoutRecent" type="number" min="1" max="30" step="1" /></label>
-          <label class="check" title="开启后：不管有没有横盘箱体，只要最近几根里「第一次」收在前 N 根最高/最低价之外、且突破那根放量，也判「突破初期」（波段起点），而不是趋势中段。关闭则只有「先横盘收敛、再突破」才算。"><input id="setBreakoutStandalone" type="checkbox" /> 首次破前高/前低也算突破</label>
-          <label>突破量能倍数 <input id="setBreakoutVolume" type="number" min="0" max="5" step="0.1" title="突破那根的量 / 前 N 根均量；0 表示不看量能" /></label>
-          <label>延伸 ATR 倍数 <input id="setExtendedAtr" type="number" min="1" max="30" step="0.5" /></label>
-          <label>RSI 极值 <input id="setExtendedRsi" type="number" min="50" max="95" step="1" /></label>
-          <label title="现价在近 N 根最高/最低之间的位置：0=贴近前低，1=贴近前高">区间窗口(根) <input id="setRangeWindow" type="number" min="20" max="400" step="10" /></label>
-          <label title="跌到区间下沿该比例以内、且均线仍是空头 → 判「潜在反转」，不再当趋势中段追空">反转位置阈值 <input id="setReversalPos" type="number" min="0.05" max="0.5" step="0.05" /></label>
-          <label class="check" title="开启后只显示「顺着反转方向」的潜在反转：底部（贴近前低）只留收阳、顶部（贴近前高）只留收阴；收错方向的不出现在扫描结果里，阶段分类本身不变。关闭则全部显示。"><input id="setReversalBarConfirm" type="checkbox" /> 仅保留反转信号K线</label>
-          <label class="check" title="开启后：多头涨到区间上沿也判「潜在反转」（强制观望、不追多）。实测多头贴上沿后续 20 根平均 +1.60%，多为延续，默认关闭"><input id="setReversalBothSides" type="checkbox" /> 顶部也判潜在反转</label>
-          <label title="顺势方向但现价离 EMA 快线超过该比例 → 已过冲，理由里会提示追单风险（只提示，不扣分）">追单乖离阈值 <input id="setChaseBiasLimit" type="number" min="0.02" max="0.5" step="0.01" /></label>
-          <div class="set-note">
-            <b>首次破前高/前低也算突破</b>：不等横盘箱体形成，只要最近几根里第一次收在前 N 根最高（或最低）价之外、且突破那根量比达到「突破量能倍数」，就判「突破初期」；关掉后只有「先横盘收敛、再突破」才算。
+        <section id="secFilter" class="set-section">
+          <div class="set-section-head">
+            <h3>共振与去重</h3>
+            <p>高周期逆风、一堆走势一样的票，都会让仓位在不知不觉里叠加。</p>
           </div>
-        </div>
-      </fieldset>
+          <div class="set-grid">
+            <label class="set-field">
+              <span class="set-name" data-tip="日线单会去对周线方向（小周期按 4 倍聚合成上一级）。方向反了怎么办：只显示不管分数 / 分数打个折 / 直接变观望。">高周期方向反了怎么办<span class="tip-mark">?</span></span>
+              <select id="setMtfFilter">
+                <option value="off">只显示，不改分数</option>
+                <option value="penalty">分数打个折</option>
+                <option value="block">直接降为观望</option>
+              </select>
+              <span class="set-help">默认只显示；强制观望能压回撤但会少做单</span>
+            </label>
+            <label class="set-field">
+              <span class="set-name" data-tip="选「分数打个折」时用：逆风单的分数乘以这个系数。0.85 = 打 85 折，调小罚得更狠。">逆风打几折<span class="tip-mark">?</span></span>
+              <input id="setMtfPenalty" type="number" min="0.3" max="1" step="0.05" />
+              <span class="set-help">0.85 = 85 折；只在「打个折」时生效</span>
+            </label>
+            <label class="set-field check">
+              <input id="setDedupeCorrelated" type="checkbox" />
+              <span class="set-name" data-tip="同方向、每天涨跌几乎同步的一组信号只留最强的一条，其余标成重复项、不进告警。5 个半导体同时给多单，其实是一个仓位。">同涨同跌的只留一条<span class="tip-mark">?</span></span>
+              <span class="set-help">防止对同一笔赌注重复下注</span>
+            </label>
+            <label class="set-field">
+              <span class="set-name" data-tip="两只票的日涨跌相关系数超过这个值，就算同一簇。调低（如 0.6）= 合并更激进、列表更短；调高 = 只合并几乎完全同步的。">多像才算同一簇<span class="tip-mark">?</span></span>
+              <input id="setDedupeThreshold" type="number" min="0.3" max="0.99" step="0.05" />
+              <span class="set-help">0.8 = 日涨跌高度同步才算</span>
+            </label>
+            <label class="set-field">
+              <span class="set-name" data-tip="用最近多少根日线涨跌来算相关性。60 根约等于三个月，太短容易被一两周行情带偏。">用最近多少根算相关性<span class="tip-mark">?</span></span>
+              <input id="setDedupeWindow" type="number" min="20" max="250" step="10" />
+              <span class="set-help">60 根 ≈ 三个月</span>
+            </label>
+            <details class="set-why">
+              <summary>去重和逆风为什么不默认开最狠的？</summary>
+              <b>去重</b>是「别重复下注」的风控，不是选股增强：回测里它没提高收益、也基本没降回撤，所以默认只做最轻的一档（同簇留一条）。
+              <b>高周期逆风</b>：实测周线方向并不能单独区分单笔好坏；强制观望能把最大回撤从 48% 压到 33%，平均每笔从 +0.74% 抬到 +0.96%，代价是少做 36% 的信号，所以默认只显示不干预。
+            </details>
+          </div>
+        </section>
 
-      <fieldset>
-        <legend>多周期共振（高一级周期方向）</legend>
-        <div class="set-grid">
-          <label title="日线看周线（周线由日线重采样，只认已收完的周）；小周期按 4 倍聚合成高一级周期。off 只显示方向、不干预分数">逆风处理
-            <select id="setMtfFilter">
-              <option value="off">不比较（只显示方向）</option>
-              <option value="penalty">减分</option>
-              <option value="block">强制观望</option>
-            </select>
-          </label>
-          <label title="减分模式：逆风单的共振分 × 该系数（0.85 = 打 85 折）">逆风减分系数 <input id="setMtfPenalty" type="number" min="0.3" max="1" step="0.05" /></label>
-          <div class="set-note">
-            <b>多周期逆风</b>：本单方向与高一级周期 EMA20/50 排列相反（日线做多但周线空头排列，反之亦然）。
-            减分按系数打折；强制观望直接降为「观察、不给方向」。实测周线方向并不能单独区分单笔好坏（做多逆风 +1.18% / 顺风 +1.15%，做空逆风 +0.32% / 顺风 -0.43%），
-            打开强制观望能压回撤（48%→33%）但平均每笔只从 +0.74% 抬到 +0.96%，代价是少做 36% 的单，所以默认「不比较」。
+        <section id="secRisk" class="set-section">
+          <div class="set-section-head">
+            <h3>风控与出场</h3>
+            <p>止损止盈放多远、什么时候把止损跟上，决定你扛不扛得住正常波动。</p>
           </div>
-        </div>
-      </fieldset>
+          <div class="set-grid">
+            <label class="set-field">
+              <span class="set-name" data-tip="止损放在入场价外几倍 ATR。调大：止损更远、不容易被正常波动扫掉，但单笔亏得更多；调小：亏得少，但容易被扫了又朝原方向走。">止损放几倍 ATR<span class="tip-mark">?</span></span>
+              <input id="setSlAtr" type="number" min="0.3" max="10" step="0.1" />
+              <span class="set-help">1.5 倍：被扫的概率和亏损比较平衡</span>
+            </label>
+            <label class="set-field">
+              <span class="set-name" data-tip="止盈目标放在入场价外几倍 ATR。调大：目标更远、赚得更狠，但更容易坐回头；调小：落袋快，盈亏比会降。">止盈放几倍 ATR<span class="tip-mark">?</span></span>
+              <input id="setTpAtr" type="number" min="0.3" max="20" step="0.1" />
+              <span class="set-help">2.5 倍：约 1.7 倍盈亏比</span>
+            </label>
+            <label class="set-field check">
+              <input id="setTpStructure" type="checkbox" />
+              <span class="set-name" data-tip="如果前高 / 前低比 ATR 目标更近，就把止盈改到那道价位之前，避免止盈价压在前低下方（做空）或前高上方（做多）根本到不了。">止盈改到前高前低之前<span class="tip-mark">?</span></span>
+              <span class="set-help">目标更现实，默认开</span>
+            </label>
+            <label class="set-field">
+              <span class="set-name" data-tip="结构位近到盈亏比低于这个数，就不改用结构位（继续用 ATR 目标），只在理由里提示空间要打折。填 0 = 不设门槛。">结构位太近就不用<span class="tip-mark">?</span></span>
+              <input id="setTpStructureMinRr" type="number" min="0" max="5" step="0.1" />
+              <span class="set-help">1.5 倍以下还按 ATR 目标算</span>
+            </label>
+            <label class="set-field">
+              <span class="set-name" data-tip="赚到一定程度后怎么收场：跟着均线走（不设固定止盈，趋势还能拿），或者到止盈价就走（落袋为安）。">赚到之后怎么出场<span class="tip-mark">?</span></span>
+              <select id="setTrailMode">
+                <option value="ema">跟着均线走（不设固定止盈）</option>
+                <option value="off">到止盈价就走</option>
+              </select>
+              <span class="set-help">跟均线走过回测：收益更高、回撤更小</span>
+            </label>
+            <label class="set-field">
+              <span class="set-name" data-tip="赚到几倍风险之后开始把止损往上跟。1 = 赚够 1 倍风险就把止损提到成本附近，之后就不再怕回吐。">赚够多少才开始跟<span class="tip-mark">?</span></span>
+              <input id="setTrailTrigger" type="number" min="0.2" max="5" step="0.1" />
+              <span class="set-help">1 = 赚 1 倍风险后开始</span>
+            </label>
+          </div>
 
-      <fieldset>
-        <legend>同板块 / 高相关去重</legend>
-        <div class="set-grid">
-          <label class="check" title="开启后：同方向、日收益高度相关的一组信号只留一条，重复项不再进告警"><input id="setDedupeCorrelated" type="checkbox" /> 同簇只留一条</label>
-          <label title="日收益相关系数 ≥ 该值就算同一簇（只在同方向之间去重）">相关性阈值 <input id="setDedupeThreshold" type="number" min="0.3" max="0.99" step="0.05" /></label>
-          <label title="用最近多少根日收益算相关性">相关性窗口(根) <input id="setDedupeWindow" type="number" min="20" max="250" step="10" /></label>
-          <div class="set-note">
-            <b>5 个半导体同时给多单其实是一个仓位</b>：按日收益相关性聚簇，每簇只留阶段分最高的一条，
-            其余标成重复项（界面「同簇合并 N 条」），并给出簇内成交额最大（龙头）与 ATR% 最大（波动最大）各一只作参考。
-            组合层回测（美股 36 标的、2 年）里去重没有提高收益，也基本没降回撤——它是「别对同一笔赌注重复下注」的风控，
-            不是选股增强，关掉即可看到完整列表。
+          <h4 class="set-subhead">分阶段加减（不同阶段波动不一样）</h4>
+          <div class="set-risk">
+            <div class="risk-head">
+              <span>阶段</span>
+              <span title="该阶段信号的止损距离，单位是几倍 ATR，会覆盖上面的全局止损倍数">止损（×ATR）</span>
+              <span title="该阶段信号的止盈距离，单位是几倍 ATR，会覆盖上面的全局止盈倍数">止盈（×ATR）</span>
+              <span title="在「信号最低分」之上再加严多少分，达不到就降为观望；0 = 与全局门槛一致">门槛加严（+分）</span>
+            </div>
+            <div class="risk-row"><span class="risk-name" data-tip="还在横着走、波动小：止损可以收紧一点，门槛不用加严。">箱体整理</span>
+              <input id="riskBaseSl" type="number" min="0.3" max="20" step="0.1" />
+              <input id="riskBaseTp" type="number" min="0.3" max="30" step="0.1" />
+              <input id="riskBaseBonus" type="number" min="0" max="40" step="1" />
+            </div>
+            <div class="risk-row"><span class="risk-name" data-tip="刚破位、最容易反抽：止损别太近，否则一根回抽就被扫出去。">突破初期</span>
+              <input id="riskBreakoutSl" type="number" min="0.3" max="20" step="0.1" />
+              <input id="riskBreakoutTp" type="number" min="0.3" max="30" step="0.1" />
+              <input id="riskBreakoutBonus" type="number" min="0" max="40" step="1" />
+            </div>
+            <div class="risk-row"><span class="risk-name" data-tip="已经顺着均线走了一段：用更宽的止损拿住趋势，给更大的止盈。">趋势中段</span>
+              <input id="riskTrendSl" type="number" min="0.3" max="20" step="0.1" />
+              <input id="riskTrendTp" type="number" min="0.3" max="30" step="0.1" />
+              <input id="riskTrendBonus" type="number" min="0" max="40" step="1" />
+            </div>
+            <div class="risk-row"><span class="risk-name" data-tip="走得太远、随时可能回抽：止盈收近一点、门槛加严一点更稳。">趋势末段</span>
+              <input id="riskExtendedSl" type="number" min="0.3" max="20" step="0.1" />
+              <input id="riskExtendedTp" type="number" min="0.3" max="30" step="0.1" />
+              <input id="riskExtendedBonus" type="number" min="0" max="40" step="1" />
+            </div>
+            <div class="risk-row"><span class="risk-name" data-tip="逆着原趋势做：风险更高，止损给足，门槛加成建议保持 0。">潜在反转</span>
+              <input id="riskReversalSl" type="number" min="0.3" max="20" step="0.1" />
+              <input id="riskReversalTp" type="number" min="0.3" max="30" step="0.1" />
+              <input id="riskReversalBonus" type="number" min="0" max="40" step="1" />
+            </div>
+            <p class="set-help">这一栏的止损 / 止盈会覆盖上面的全局倍数；门槛加严是在「信号最低分」上再加：填 5 表示该阶段要 65 分才给方向，达不到就降为观望。</p>
           </div>
-        </div>
-      </fieldset>
+        </section>
 
-      <fieldset>
-        <legend>按阶段风控（止损/止盈 ATR 倍数 · 分数加成）</legend>
-        <div class="set-risk">
-          <div class="risk-head"><span>阶段</span><span>止损</span><span>止盈</span><span>分数加成</span></div>
-          <div class="risk-row"><span>箱体整理</span>
-            <input id="riskBaseSl" type="number" min="0.3" max="20" step="0.1" />
-            <input id="riskBaseTp" type="number" min="0.3" max="30" step="0.1" />
-            <input id="riskBaseBonus" type="number" min="0" max="40" step="1" />
+        <section id="secAlerts" class="set-section">
+          <div class="set-section-head">
+            <h3>告警推送</h3>
+            <p>扫到满意的信号后，自动发邮件给你，不用守着屏幕。</p>
           </div>
-          <div class="risk-row"><span>突破初期</span>
-            <input id="riskBreakoutSl" type="number" min="0.3" max="20" step="0.1" />
-            <input id="riskBreakoutTp" type="number" min="0.3" max="30" step="0.1" />
-            <input id="riskBreakoutBonus" type="number" min="0" max="40" step="1" />
+          <div class="set-grid">
+            <label class="set-field check">
+              <input id="setAlertsEnabled" type="checkbox" />
+              <span class="set-name" data-tip="关掉后：扫描完自动推送、手动推送、测试邮件全都不发（邮件服务器配置会保留）。">要不要发告警<span class="tip-mark">?</span></span>
+              <span class="set-help">总开关；关掉就完全安静</span>
+            </label>
+            <label class="set-field check">
+              <input id="setAlertsAutoPush" type="checkbox" />
+              <span class="set-name" data-tip="每次扫描完成后，自动把达到门槛的信号发出去，不用再点「推送本次扫描」。">扫完自动发<span class="tip-mark">?</span></span>
+              <span class="set-help">不想被打扰就关掉，改成手动推送</span>
+            </label>
+            <label class="set-field">
+              <span class="set-name" data-tip="只推分数高于这个值的信号。调高：邮件更少更精；调低：看得更全但会更吵。">多少分以上才发<span class="tip-mark">?</span></span>
+              <input id="setAlertsMinScore" type="number" min="0" max="100" step="1" />
+              <span class="set-help">70 比较合适，强共振才值得推</span>
+            </label>
+            <label class="set-field">
+              <span class="set-name" data-tip="同一只票、同一方向，在这段时间内只发一次，避免反复刷同一个信号。">同一个信号冷却多久<span class="tip-mark">?</span></span>
+              <input id="setAlertsDedupe" type="number" min="1" max="168" step="1" />
+              <span class="set-help">12 小时；填 168 = 一周内不重复</span>
+            </label>
+            <label class="set-field">
+              <span class="set-name" data-tip="一封邮件最多写几条信号，超出的下次再发。调小可以避免邮件太长，手机上更好读。">一封邮件最多几条<span class="tip-mark">?</span></span>
+              <input id="setAlertsMax" type="number" min="1" max="100" step="1" />
+              <span class="set-help">20 条；超出顺延到下次</span>
+            </label>
+            <label class="set-field check">
+              <input id="setAlertsAttach" type="checkbox" />
+              <span class="set-name" data-tip="邮件里附一份自包含的网页快照（信号表格 + 逐条理由），手机或转发给别人时双击就能看，不依赖本机服务。">附带网页快照<span class="tip-mark">?</span></span>
+              <span class="set-help">手机上看得更清楚，默认开</span>
+            </label>
+            <div class="set-field wide">
+              <span class="set-name" data-tip="只推这些阶段的信号。勾「全部阶段」或一个都不勾 = 全都推。">只推这几个阶段<span class="tip-mark">?</span></span>
+              <div class="set-picks">
+                <label class="pick"><input type="checkbox" id="alertPhaseAll" />全部阶段</label>
+                <label class="pick"><input type="checkbox" id="alertPhaseBase" />箱体整理</label>
+                <label class="pick"><input type="checkbox" id="alertPhaseBreakout" />突破初期</label>
+                <label class="pick"><input type="checkbox" id="alertPhaseTrend" />趋势中段</label>
+                <label class="pick"><input type="checkbox" id="alertPhaseExtended" />趋势末段</label>
+                <label class="pick"><input type="checkbox" id="alertPhaseReversal" />潜在反转</label>
+              </div>
+            </div>
           </div>
-          <div class="risk-row"><span>趋势中段</span>
-            <input id="riskTrendSl" type="number" min="0.3" max="20" step="0.1" />
-            <input id="riskTrendTp" type="number" min="0.3" max="30" step="0.1" />
-            <input id="riskTrendBonus" type="number" min="0" max="40" step="1" />
-          </div>
-          <div class="risk-row"><span>趋势末段</span>
-            <input id="riskExtendedSl" type="number" min="0.3" max="20" step="0.1" />
-            <input id="riskExtendedTp" type="number" min="0.3" max="30" step="0.1" />
-            <input id="riskExtendedBonus" type="number" min="0" max="40" step="1" />
-          </div>
-          <div class="risk-row"><span>潜在反转</span>
-            <input id="riskReversalSl" type="number" min="0.3" max="20" step="0.1" />
-            <input id="riskReversalTp" type="number" min="0.3" max="30" step="0.1" />
-            <input id="riskReversalBonus" type="number" min="0" max="40" step="1" />
-          </div>
-        </div>
-      </fieldset>
 
-      <fieldset>
-        <legend>告警推送</legend>
-        <div class="set-grid">
-          <label class="check" title="关掉后自动推送、手动推送、测试邮件全部不发"><input id="setAlertsEnabled" type="checkbox" /> 告警总开关</label>
-          <label class="check"><input id="setAlertsAutoPush" type="checkbox" /> 扫描完自动推送</label>
-          <label>推送门槛 <input id="setAlertsMinScore" type="number" min="0" max="100" step="1" /></label>
-          <label>去重(小时) <input id="setAlertsDedupe" type="number" min="1" max="168" step="1" /></label>
-          <label>单封上限 <input id="setAlertsMax" type="number" min="1" max="100" step="1" /></label>
-          <label class="check" title="邮件附带一个自包含的 HTML 快照（信号表格 + 逐条理由），双击用浏览器打开，适合转发或在手机上看"><input id="setAlertsAttach" type="checkbox" /> 附带静态快照</label>
-          <label class="check" title="勾选它，或不勾任何阶段 = 推送全部阶段"><input id="alertPhaseAll" type="checkbox" /> 全部阶段</label>
-          <label class="check"><input id="alertPhaseBase" type="checkbox" /> 箱体整理</label>
-          <label class="check"><input id="alertPhaseBreakout" type="checkbox" /> 突破初期</label>
-          <label class="check"><input id="alertPhaseTrend" type="checkbox" /> 趋势中段</label>
-          <label class="check"><input id="alertPhaseExtended" type="checkbox" /> 趋势末段</label>
-          <label class="check"><input id="alertPhaseReversal" type="checkbox" /> 潜在反转</label>
-          <label class="check"><input id="setEmailEnabled" type="checkbox" /> 启用邮件</label>
-          <label>SMTP 主机 <input id="setSmtpHost" type="text" placeholder="smtp.qq.com" /></label>
-          <label>端口 <input id="setSmtpPort" type="number" min="1" max="65535" step="1" /></label>
-          <label class="check"><input id="setSmtpSsl" type="checkbox" /> SSL（465 端口）</label>
-          <label class="check"><input id="setSmtpStarttls" type="checkbox" /> STARTTLS（587）</label>
-          <label>账号 <input id="setSmtpUser" type="text" /></label>
-          <label>授权码 <input id="setSmtpPass" type="password" placeholder="留空表示不修改" /></label>
-          <label>发件地址 <input id="setSmtpFrom" type="text" placeholder="留空用账号" /></label>
-          <label class="wide">收件人 <input id="setSmtpTo" type="text" placeholder="多个用逗号分隔" /></label>
-        </div>
-      </fieldset>
+          <h4 class="set-subhead">邮件服务器（QQ / 163 / Gmail 都填这一组）</h4>
+          <div class="set-grid">
+            <label class="set-field check">
+              <input id="setEmailEnabled" type="checkbox" />
+              <span class="set-name" data-tip="邮件通道的总开关。关掉后即使告警总开关开着，也不会发邮件。">用邮件发<span class="tip-mark">?</span></span>
+              <span class="set-help">填好下面几项再打开</span>
+            </label>
+            <label class="set-field">
+              <span class="set-name" data-tip="邮箱服务商的发信服务器地址。QQ 邮箱是 smtp.qq.com，163 是 smtp.163.com，Gmail 是 smtp.gmail.com。">发信服务器<span class="tip-mark">?</span></span>
+              <input id="setSmtpHost" type="text" placeholder="smtp.qq.com" />
+              <span class="set-help">QQ 邮箱填 smtp.qq.com</span>
+            </label>
+            <label class="set-field">
+              <span class="set-name" data-tip="走 SSL 一般填 465，走 STARTTLS 一般填 587，两个加密方式只开一个。">端口<span class="tip-mark">?</span></span>
+              <input id="setSmtpPort" type="number" min="1" max="65535" step="1" />
+              <span class="set-help">SSL 用 465，STARTTLS 用 587</span>
+            </label>
+            <label class="set-field check">
+              <input id="setSmtpSsl" type="checkbox" />
+              <span class="set-name" data-tip="用 465 端口时一般要开 SSL 加密；和 STARTTLS 二选一，别同时开。">用 SSL 加密（465）<span class="tip-mark">?</span></span>
+              <span class="set-help">端口 465 就打开它</span>
+            </label>
+            <label class="set-field check">
+              <input id="setSmtpStarttls" type="checkbox" />
+              <span class="set-name" data-tip="用 587 端口时一般要开 STARTTLS；和 SSL 二选一，别同时开。">用 STARTTLS 加密（587）<span class="tip-mark">?</span></span>
+              <span class="set-help">端口 587 就打开它</span>
+            </label>
+            <label class="set-field">
+              <span class="set-name" data-tip="登录发信用的邮箱账号，一般要写完整的邮箱地址。">邮箱账号<span class="tip-mark">?</span></span>
+              <input id="setSmtpUser" type="text" placeholder="you@qq.com" />
+              <span class="set-help">一般填完整邮箱地址</span>
+            </label>
+            <label class="set-field">
+              <span class="set-name" data-tip="不是邮箱登录密码，而是邮箱设置里生成的「授权码 / 应用专用密码」。留空表示不修改已保存的。">授权码<span class="tip-mark">?</span></span>
+              <input id="setSmtpPass" type="password" placeholder="留空表示不修改" />
+              <span class="set-help">在邮箱设置里生成，不是登录密码</span>
+            </label>
+            <label class="set-field">
+              <span class="set-name" data-tip="邮件里显示的寄件人地址。留空就用上面的邮箱账号。">发件地址<span class="tip-mark">?</span></span>
+              <input id="setSmtpFrom" type="text" placeholder="留空用账号" />
+              <span class="set-help">留空 = 用上面的账号</span>
+            </label>
+            <label class="set-field wide">
+              <span class="set-name" data-tip="发给谁，多个地址用英文逗号分开，例如 a@qq.com, b@163.com。">收件人<span class="tip-mark">?</span></span>
+              <input id="setSmtpTo" type="text" placeholder="多个用英文逗号分隔" />
+              <span class="set-help">多个地址用英文逗号隔开</span>
+            </label>
+          </div>
+        </section>
 
-      <fieldset>
-        <legend>AI 复核</legend>
-        <div class="set-grid">
-          <label class="check"><input id="setLlmEnabled" type="checkbox" /> 启用</label>
-          <label>服务地址 <input id="setLlmBase" type="text" placeholder="https://api.openai.com/v1" /></label>
-          <label>模型 <input id="setLlmModel" type="text" /></label>
-          <label>温度 <input id="setLlmTemp" type="number" min="0" max="2" step="0.1" /></label>
-          <label>最大 token <input id="setLlmMaxTokens" type="number" min="100" max="4000" step="50" /></label>
-          <label>代理 <input id="setLlmProxy" type="text" placeholder="如 http://127.0.0.1:7890" /></label>
-          <label class="wide">API Key <input id="setLlmKey" type="password" placeholder="留空表示不修改" /></label>
-        </div>
-      </fieldset>
+        <section id="secLlm" class="set-section">
+          <div class="set-section-head">
+            <h3>AI 复核</h3>
+            <p>只用来解释「这条信号风险在哪」，不影响分数和方向；不配也能正常用。</p>
+          </div>
+          <div class="set-grid">
+            <label class="set-field check">
+              <input id="setLlmEnabled" type="checkbox" />
+              <span class="set-name" data-tip="打开后图表上的「AI 复核」按钮才会真的调用模型；关掉按钮不会出现结果。">启用 AI 复核<span class="tip-mark">?</span></span>
+              <span class="set-help">不配也能用，只是没有解释</span>
+            </label>
+            <label class="set-field">
+              <span class="set-name" data-tip="模型服务的接口地址。OpenAI 兼容格式，例如 https://api.openai.com/v1；用中转服务就填中转商给的地址。">服务地址<span class="tip-mark">?</span></span>
+              <input id="setLlmBase" type="text" placeholder="https://api.openai.com/v1" />
+              <span class="set-help">OpenAI 兼容接口的 /v1 地址</span>
+            </label>
+            <label class="set-field">
+              <span class="set-name" data-tip="要用的模型名，例如 gpt-4o-mini、deepseek-chat。名字写错会直接报错。">模型名<span class="tip-mark">?</span></span>
+              <input id="setLlmModel" type="text" placeholder="gpt-4o-mini" />
+              <span class="set-help">照服务商文档里的名字填</span>
+            </label>
+            <label class="set-field">
+              <span class="set-name" data-tip="回答的随机程度，0~2。调小（0.2）答案更稳、更贴事实；调大更发散、更有想象力，不适合看盘。">回答随机程度（温度）<span class="tip-mark">?</span></span>
+              <input id="setLlmTemp" type="number" min="0" max="2" step="0.1" />
+              <span class="set-help">0.2：稳定、少胡编</span>
+            </label>
+            <label class="set-field">
+              <span class="set-name" data-tip="单次回答的字数上限（token）。调大能写更长的分析，也更容易跑偏和变慢。">回答长度上限<span class="tip-mark">?</span></span>
+              <input id="setLlmMaxTokens" type="number" min="100" max="4000" step="50" />
+              <span class="set-help">700 够写一段风险提示</span>
+            </label>
+            <label class="set-field">
+              <span class="set-name" data-tip="本机需要走代理才能访问外网模型时填这里，例如 http://127.0.0.1:7890。国内直连的服务留空即可。">网络代理<span class="tip-mark">?</span></span>
+              <input id="setLlmProxy" type="text" placeholder="如 http://127.0.0.1:7890" />
+              <span class="set-help">能直连就别填</span>
+            </label>
+            <label class="set-field wide">
+              <span class="set-name" data-tip="服务商的 API Key，只存在本机 config/local.yaml。留空表示不修改已保存的那一个。">API Key<span class="tip-mark">?</span></span>
+              <input id="setLlmKey" type="password" placeholder="留空表示不修改" />
+              <span class="set-help">只存本机，不会上传</span>
+            </label>
+          </div>
+        </section>
 
-      <fieldset>
-        <legend>核心标的池（每行：代码 名称，名称可省略）</legend>
-        <div class="set-universe">
-          <label>美股<textarea id="setUniUs" rows="5" spellcheck="false"></textarea></label>
-          <label>商品期货<textarea id="setUniFutures" rows="5" spellcheck="false"></textarea></label>
-          <label>外汇<textarea id="setUniForex" rows="5" spellcheck="false"></textarea></label>
-          <label>加密<textarea id="setUniCrypto" rows="5" spellcheck="false"></textarea></label>
-        </div>
-      </fieldset>
+        <section id="secCache" class="set-section">
+          <div class="set-section-head">
+            <h3>行情缓存</h3>
+            <p>把下载过的 K 线存到本地，同一天里重复扫描几乎不碰网络。</p>
+          </div>
+          <div class="set-grid">
+            <label class="set-field check">
+              <input id="setCacheEnabled" type="checkbox" />
+              <span class="set-name" data-tip="把拉到的 K 线存成本地文件（cache/candles），重启或换标的池不用重新下载。有效期按周期分：分钟线半小时到两小时、日线 12 小时、周月线 24 小时。">用本地缓存<span class="tip-mark">?</span></span>
+              <span class="set-help">关掉后每次扫描都重新下载，慢很多</span>
+            </label>
+            <p class="set-help wide">
+              点工具栏<b>「开始扫描」= 强制刷新</b>，会绕过缓存重新拉一次并覆盖文件；
+              「强制刷新行情」同理。缓存只存原始 K 线，和阈值 / 打分参数无关，所以改设置不需要清缓存。
+            </p>
+          </div>
+        </section>
+
+        <section id="secUniverse" class="set-section">
+          <div class="set-section-head">
+            <h3>核心标的池</h3>
+            <p>扫描范围就是这里列出来的票。每行一只：<code>代码 名称</code>，名称可以省略。</p>
+          </div>
+          <div class="set-universe">
+            <label>
+              <span class="set-name" data-tip="美股代码，例如 AAPL 苹果。留空则该市场没有标的。">美股</span>
+              <textarea id="setUniUs" rows="6" spellcheck="false" placeholder="AAPL 苹果&#10;MSFT 微软"></textarea>
+            </label>
+            <label>
+              <span class="set-name" data-tip="期货品种代码，例如 GC 黄金。只扫上面勾选的品种板块。">商品期货</span>
+              <textarea id="setUniFutures" rows="6" spellcheck="false" placeholder="GC 黄金&#10;CL 原油"></textarea>
+            </label>
+            <label>
+              <span class="set-name" data-tip="外汇货币对，例如 EURUSD。">外汇</span>
+              <textarea id="setUniForex" rows="6" spellcheck="false" placeholder="EURUSD 欧元美元"></textarea>
+            </label>
+            <label>
+              <span class="set-name" data-tip="加密交易对，例如 BTC-USD。">加密</span>
+              <textarea id="setUniCrypto" rows="6" spellcheck="false" placeholder="BTC-USD 比特币"></textarea>
+            </label>
+          </div>
+        </section>
+      </div>
     </div>
     <div class="settings-foot">
       <button id="btnSaveSettings" class="primary">保存设置</button>
